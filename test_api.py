@@ -187,3 +187,17 @@ class ApiTest(unittest.TestCase):
         self.assertIn("Tuesday",server.execute(root/"restored.db","search",{"query":"meeting"})["answer"])
         with self.assertRaises(FileExistsError):
             snapshot(root/"copy.db",root/"atlas.db")
+
+    def test_chat_controls(self):
+        from html.parser import HTMLParser
+        class Controls(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.ids = []
+            def handle_starttag(self, tag, attrs):
+                if "id" in dict(attrs):
+                    self.ids.append(dict(attrs)["id"])
+        page=Controls()
+        page.feed(self.request("/ask").decode())
+        for control in "doc ask search related clear export summary query working empty answers dialog model".split():
+            self.assertEqual(page.ids.count(control),1,control)

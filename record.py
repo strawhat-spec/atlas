@@ -95,6 +95,8 @@ with sync_playwright() as pw:
     p.wait_for_url("**/ask",timeout=15000)
     p.wait_for_timeout(600)
     p.wait_for_selector("#query:enabled")
+    p.wait_for_selector("#model:not(:empty)")
+    assert p.inner_text("#status")=="Ready", p.inner_text("#status")
     hold(2)
     checks=[]
     for n,(question,check) in enumerate([
@@ -105,6 +107,7 @@ with sync_playwright() as pw:
             p.keyboard.insert_text(question[i:i+2])
             shot(2)
         hold(.8)
+        assert p.input_value("#query")==question
         with p.expect_response("**/api/chat",timeout=115000) as response:
             click("#ask",1)
         answer=response.value.json()
