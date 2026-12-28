@@ -3,3 +3,10 @@ CREATE TABLE IF NOT EXISTS passages(id INTEGER PRIMARY KEY, doc INTEGER REFERENC
 CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(terms, tokenize='porter unicode61');
 CREATE TRIGGER IF NOT EXISTS cleanup AFTER DELETE ON passages BEGIN DELETE FROM search WHERE rowid=old.id; END;
 PRAGMA user_version=1;
+
+CREATE TABLE IF NOT EXISTS turns(
+  id INTEGER PRIMARY KEY, doc INTEGER NOT NULL REFERENCES documents ON DELETE CASCADE,
+  question TEXT NOT NULL, response TEXT NOT NULL, created TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS conversation ON turns(doc,id);
+CREATE INDEX IF NOT EXISTS by_page ON passages(doc,location,id);
+PRAGMA user_version=2;

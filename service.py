@@ -1,6 +1,8 @@
 import base64
 import hashlib
 import io
+import shutil
+import subprocess
 import re
 from zipfile import ZipFile
 
@@ -46,7 +48,23 @@ def parse(p, name):
             reader = PdfReader(io.BytesIO(raw))
             if reader.is_encrypted or len(reader.pages) > 80:
                 raise Invalid("Use an unlocked PDF with at most 80 pages.")
-            return [(f"Page {i}", page.extract_text() or "") for i, page in enumerate(reader.pages, 1)]
+            pages = []
+            scans = 0
+            for i, page in enumerate(reader.pages, 1):
+                text = page.extract_text() or ""
+                label = f"Page {i}"
+                if not text.strip() and shutil.which("pdftoppm") and shutil.which("tesseract"):
+                    scans += 1
+                    if scans > 8:
+                        raise Invalid("Split scans into files of eight pages or fewer.")
+                    image = subprocess.run(["pdftoppm", "-f", str(i), "-l", str(i), "-singlefile",
+                                            "-scale-to", "1800", "-gray", "-"], input=raw,
+                                           capture_output=True, timeout=8, check=True).stdout
+                    text = subprocess.run(["tesseract", "stdin", "stdout", "-l", "eng"],
+                                          input=image, capture_output=True, timeout=12, check=True).stdout.decode()
+                    label += " (OCR)"
+                pages.append((label, text))
+            return pages
         if name.lower().endswith(".docx"):
             with ZipFile(io.BytesIO(raw)) as archive:
                 if sum(f.file_size for f in archive.infolist()) > 16000000:
@@ -103,7 +121,10 @@ def execute(db, action, p):
           FROM documents d JOIN passages p ON d.id=p.doc GROUP BY d.id ORDER BY d.id DESC""")
     if action == "add":
         name = field(p, "name", 180)
-        pages = parse(p, name)
+        import ingest
+        if db.execute("SELECT count(*) FROM documents").fetchone()[0] >= 50:
+            raise Invalid("Library full. Remove a document first.")
+        pages = ingest.extract(p, name)
         length = sum(len(v) for _, v in pages)
         if length > 300000 or len(pages) > 3000:
             raise Invalid("Document too long. Try a smaller extract.")
@@ -111,12 +132,16 @@ def execute(db, action, p):
             raise Invalid("No readable text. Scanned documents require OCR.")
         digest = hashlib.sha256(repr(pages).encode()).hexdigest()
         doc = db.execute("INSERT INTO documents(name,digest) VALUES (?,?)", (name, digest)).lastrowid
+        count = 0
         for location, text in pages:
             for sentence in re.split(r"(?<=[.!?])\s+|\n+", text):
                 for i in range(0, len(sentence), 1200):
                     body = sentence[i:i+1200].strip()
                     if not body:
                         continue
+                    count += 1
+                    if count > 6000:
+                        raise Invalid("Too many passages. Use a smaller extract.")
                     key = db.execute("INSERT INTO passages(doc,location,body) VALUES (?,?,?)",
                                      (doc, location, body)).lastrowid
                     db.execute("INSERT INTO search(rowid,terms) VALUES (?,?)", (key, " ".join(terms(body))))

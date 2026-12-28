@@ -19,13 +19,14 @@
 <a href="/library">Library</a>
 <a href="/ask" aria-current="page">Ask & search</a>
 <span id="count"></span></nav>
-<div class="bar"><small>Local / Ask & search</small><div id="status" role="status">Ready</div></div>
-<div class="work"><header><small>02 / Research desk</small><h1>Ask your document.</h1>
+<div class="bar"><small>Workspace / Ask & search</small><div id="status" role="status">Ready</div></div>
+<div class="work desk"><header><small><span id="model"></span></small><h1>Ask your document.</h1>
 <label>Selected document<select id="doc"></select></label>
 <label>Question<input id="query" maxlength="300" placeholder="What does the author say about…?"></label>
 <button id="ask">Ask ↗</button><button class="minor" id="search">Keyword search</button><button class="minor" id="related">Related passages</button>
-</header><section><div class="bar"><h2>Conversation</h2><button class="minor" id="clear">Clear</button></div>
-<p>Extracts quote the source. Optional local AI answers should be checked against the citations. This conversation ends when you leave.</p>
-<div id="answers" aria-live="polite"></div></section>
+</header><section><div class="bar"><h2>Conversation</h2><div><button class="minor" id="export">Export</button><button class="minor" id="clear">Clear</button></div></div>
+<p>Last 50 exchanges saved per source. Check AI answers against the cited pages.</p>
+<div id="working" hidden role="status">Reading your source…</div>
+<div id="empty"><small>Start a conversation</small><h2>What would you like to know?</h2><p>Ask a specific question or request a short summary. Follow up in the same document.</p></div><div id="answers" aria-live="polite"></div></section>
 <dialog id="dialog"><form method="dialog"><button>Close ×</button></form><h2>Source context</h2><div id="passage"></div></dialog></div>
-<footer>ATLAS · Local workspace</footer></main></body></html>
+<footer>ATLAS · Research workspace</footer></main></body></html>

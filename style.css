@@ -94,3 +94,22 @@ nav a:hover{transform:translateY(-2px)}
 }
 @keyframes arrive{from{opacity:0;transform:translateY(16px)}}
 .work .deck{margin-top:20px}header select{color:#25163f}#answers article p{font:21px/1.55 Georgia,serif;color:var(--ink)}#answers article{animation:none}#answers strong{display:block;margin:10px 0}@media(prefers-reduced-motion:no-preference){#answers article{animation:page .4s}}
+
+.desk{display:grid;grid-template-columns:minmax(320px, .83fr) minmax(0,1.17fr);gap:22px;max-width:1230px;align-items:start}
+.desk>section{margin:0;min-height:460px;box-shadow:0 15px 50px #34225a09}
+.desk>header{position:sticky;top:20px;min-width:0;overflow:hidden;padding:32px}
+.desk header label{color:white}
+.desk header h1{max-width:9em;margin:18px 0 30px}
+.desk header #query,.desk header select{color:#23163a;background:white}
+.desk .bar{margin:0 0 10px}
+.desk section>p{font-size:13px}
+#answers article{border:none;background:#f6f4fc;padding:20px}
+#answers strong{font:600 12px ui-monospace,monospace;color:#65459b}
+#answers article p{font:19px/1.5 Georgia,serif;margin:14px 0}
+#answers .minor{padding:7px 10px;font-size:12px}
+#empty{margin:40px auto;padding:45px 16px;text-align:center;max-width:390px}
+#empty h2{margin-top:12px}
+#working{padding:14px;color:#5938a6;background:#f2edfc;border-radius:10px}
+#working:before{content:"";display:inline-block;width:10px;height:10px;background:#7546de;border-radius:50%;margin-right:10px;animation:breath .75s alternate infinite}
+@keyframes breath{to{opacity:.35;transform:scale(.65)}}
+@media(max-width:840px){.desk{display:block}.desk>header{position:relative;top:auto;margin-bottom:16px;padding:20px}.desk>section{padding:14px}.desk header h1{margin:10px 0}}
