@@ -1,4 +1,30 @@
-# ATLAS | Document research workspace
+# ATLAS | Reading room
+
+ATLAS includes a browser workspace for visitors and a separate offline Python application. The browser workspace has four routes. Import reads text PDFs, TXT files and notes. Library manages sources and local backups. Reader searches, compares and asks about up to three sources. Privacy describes data handling.
+
+## Browser edition
+
+Use Node 24 with npm. Install with `npm ci --ignore-scripts` and run `npm run verify`. This builds an allowlist of static assets from the locked PDF.js release, checks the Worker and client, and performs a Wrangler dry run. Run `python browser_test.py` with Playwright, ReportLab and Chrome to check real PDF parsing, a simulated stream and mobile layout. Set CHROME_BIN if Chrome is outside /usr/bin/google-chrome. The Cloud reader workflow runs these tests without cloud credentials.
+
+The production entry point is worker.mjs with wrangler.jsonc. The Python server and index.html are not part of the cloud build. No browser key, paid API or local Ollama installation is needed by visitors. Only use a verified Workers Free account with available AI quota. Confirm the Worker name is unused or belongs to this ATLAS project and that the two rate-limit namespace IDs are allocated to this project alone. For Workers Builds connect this repository alone, select the tested revision, build with `npm run build`, and use `npx wrangler deploy` after approval. Never publish the repository root as static assets.
+
+### Data and service boundaries
+
+- Text is extracted in the browser with PDF.js, up to 5 MiB and 80 pages per PDF. This edition accepts text layers only. Route scans and DOCX to the offline edition. Every guest library belongs to a single browser profile. There is no server identity, password or password recovery. Use a separate trusted profile. Local data is readable by anyone using that profile.
+- Up to 20 sources are stored in IndexedDB with the most recent 30 exchanges per selection, capped at 120 total. Backups contain plain text. File contents, titles and history are never written into Worker storage. A question, checked text and optionally one prior exchange are sent to the provider. They can include sensitive details or the entire text of short sources.
+- Local lexical ranking prefers overlapping question terms and samples passages for summaries. Check the proposed excerpts before sending. The model receives only the selected evidence. Click references to verify statements. Citation numbers are range-checked. Factual accuracy and relevance require human review.
+- AI requests run on demand through Cloudflare Workers AI with Meta Llama 3.3 70B. Follow provider and model terms. The free daily allowance is shared across the account. Rate limits are approximate per Cloudflare location, six per minute by client IP and forty per minute by site. Origin and consent checks protect browser flows. They cannot authenticate arbitrary clients. Use Cloudflare abuse controls and monitor consumption before opening to heavy traffic. At quota exhaustion, local reading and search remain available.
+- No production logging of prompts or PDF text is configured in this app. Inspect Cloudflare infrastructure metrics for 429/5xx responses, request latency and remaining allowance. Never include real user documents in diagnostics.
+
+### Release procedure
+
+1. Verify the Cloud reader and Python checks for the intended revision. Confirm Workers Free, model availability, HTTPS and the Worker route. No deployment is triggered by CI.
+2. After authorized deployment run `node smoke.mjs https://atlas-strawhat-spec.YOUR-SUBDOMAIN.workers.dev` using the actual URL. This consumes a small amount of the free quota. The health endpoint alone does not verify model availability.
+3. Upload a synthetic two-page PDF and inspect the real answer, follow-up, page link, unchecked text exclusion, throttling and mobile browser. Validate request duration and error rate under expected traffic. Verify local backup and deletion after an update.
+4. On regression, disable the public route or roll back to the last verified Worker version in Deployments. Recheck the smoke test before restoring traffic. Browser libraries remain on devices. Do not change storage keys without migration tests.
+
+
+## Offline Python edition
 
 Upload a PDF, select a source, ask a question and open its page references. ATLAS runs Qwen 2.5 1.5B through Ollama on the same machine as the Python service. No API key or metered AI service is required. This build targets personal use and small, invite-only pilots.
 
