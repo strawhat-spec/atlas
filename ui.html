@@ -10,54 +10,71 @@
 </head>
 <body>
 <main>
-<nav aria-label="Workspace">
-<b><i aria-hidden="true"></i>ATLAS</b><span>Knowledge systems</span>
-<span id="count"></span></nav>
-<header>
-<svg aria-hidden="true" viewBox="0 0 300 170" fill="none" stroke="currentColor">
-<defs><linearGradient id="glow" x2="1" y2="1"><stop stop-color="white"/><stop offset=".45" stop-color="currentColor"/><stop offset="1" stop-color="#5841c7"/></linearGradient></defs>
-<path d="M45 95l112 -43 105 43 -105 46Z" fill="url(#glow)" stroke="white" opacity="0.4"/><path d="M45 88l112 -43 105 43 -105 46Z" fill="url(#glow)" stroke="white" opacity="0.47000000000000003"/><path d="M45 81l112 -43 105 43 -105 46Z" fill="url(#glow)" stroke="white" opacity="0.54"/><path d="M45 74l112 -43 105 43 -105 46Z" fill="url(#glow)" stroke="white" opacity="0.6100000000000001"/><path d="M45 67l112 -43 105 43 -105 46Z" fill="url(#glow)" stroke="white" opacity="0.68"/><path d="M45 60l112 -43 105 43 -105 46Z" fill="url(#glow)" stroke="white" opacity="0.75"/><path d="M45 53l112 -43 105 43 -105 46Z" fill="url(#glow)" stroke="white" opacity="0.8200000000000001"/><path d="M45 46l112 -43 105 43 -105 46Z" fill="url(#glow)" stroke="white" opacity="0.8900000000000001"/></svg>
-<small>Index · Retrieve · Cite</small>
-<h1>Research library</h1>
-<p>Search local documents and inspect the exact passages behind each result.</p>
-</header>
-<div class="bar"><strong>Local workspace</strong><div id="status" role="status">Ready</div></div>
+<nav>
+<b>
+<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+<path d="M2 10L16 3L30 10L16 17Z M2 16L16 23L30 16 M2 22L16 29L30 22"/>
+</svg>ATLAS</b>
+<a href="#sources">Sources</a>
+<a href="#reader">Ask library</a>
+<a href="#library">Index</a>
+<span id="count"></span>
+</nav>
 <div class="grid">
-<section>
-<h2>Index a document</h2>
-<label>PDF, DOCX or TXT up to 5 MiB<input type=file id=file accept=".pdf,.docx,.txt">
+<aside id="sources">
+<small>01 / Sources</small>
+<h2>Build your library</h2>
+<label>PDF, DOCX or TXT · 5 MiB maximum<input type="file" id="file" accept=".pdf,.docx,.txt">
 </label>
-<p>A selected file takes priority over pasted notes.</p>
-<label>Note title<input id=name value="Launch notes">
+<p>A file replaces the pasted text for this import.</p>
+<label>Document title<input id="name" value="Launch notes">
 </label>
-<label>Notes · separate pages with ---<textarea id=notes>The review is on Friday.
+<label>Notes · use --- between pages<textarea id="notes">The review is on Friday.
 ---
 The project launch is in May.</textarea>
 </label>
-<button id=add>Index document</button>
-<h2>Library</h2>
-<div id=library>
-</div>
-</section>
-<section>
-<h2>Find evidence</h2>
-<p>Index your notes first. Ask requires all key terms in one passage. Search allows partial matches.</p>
-<label>Question<input id=query value="When is the project launch?">
+<button id="add">＋ Index document</button>
+<div class="bar">
+<b>Indexed sources</b>
+<small id="total">0 passages</small></div>
+<div id="library" class="empty" data-help="Your documents will appear here."></div>
+</aside>
+<div id="reader" class="stack">
+<header>
+<div class="pages" aria-hidden="true">
+<i>
+</i>
+<i>
+</i>
+<i>
+</i></div>
+<small>02 / Research desk</small>
+<h1>Ask your library.</h1>
+<p>Trace each answer back to its original passage.</p>
+<label>Research question<input id="query" value="When is the project launch?">
 </label>
-<button id=ask>Ask library</button>
-<button class=minor id=search>Search</button>
-<button class=minor id=related>Related passages</button>
-<div id="results" aria-live="polite"></div>
-<dialog id=dialog>
-<form method=dialog>
-<button>Close</button>
+<button id="ask">Ask library ↗</button>
+<button class="minor" id="search">Keyword search</button>
+<button class="minor" id="related">Related passages</button>
+</header>
+<section>
+<div class="row">
+<h2>Evidence reader</h2></div>
+<p>Ask matches all key terms. Keyword search also returns partial matches.</p>
+<div id="results" class="empty" data-help="Index your notes and ask a question to see cited passages."></div>
+<dialog id="dialog">
+<form method="dialog">
+<button class="minor">Close ×</button>
 </form>
-<div id=passage>
-</div>
+<h2>Source context</h2>
+<div id="passage"></div>
 </dialog>
-</section>
+</section></div>
 </div>
-<footer>ATLAS &nbsp; / &nbsp; Data stays on this computer</footer>
+<div class="bar">
+<small>Local workspace</small>
+<div role="status" id="status">Ready</div></div>
+<footer>ATLAS &nbsp; / &nbsp; Local data only</footer>
 </main>
 </body>
 </html>

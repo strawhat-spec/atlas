@@ -60,6 +60,7 @@ async function refresh() {
   const docs = await api();
   $('library').replaceChildren();
   $('count').textContent = docs.length + ' documents';
+  $('total').textContent=docs.reduce((sum,d)=>sum+d.passages,0)+' passages';
   for (const d of docs) {
     const box = card('library', d.name, d.passages + ' passages');
     box.append(button('Remove', async () => {
@@ -98,3 +99,5 @@ for (const mode of ['ask','search','related']) bind(mode, async () => {
 });
 
 refresh().catch(err => $('status').textContent = err.message);
+
+$('query').onkeydown=e=>{if(e.key==='Enter') $('ask').click()};
