@@ -1,0 +1,15 @@
+import {cp, mkdir, copyFile, rm, writeFile} from 'node:fs/promises'
+await rm('dist',{recursive:true,force:true})
+await mkdir('dist')
+for (const file of ['reader.mjs','retrieval.mjs','reader.css']) await copyFile(file,'dist/'+file)
+for (const name of ['index','library','read','privacy']) await copyFile('reader.html','dist/'+name+'.html')
+for(const file of ['pdf.mjs','pdf.worker.mjs']) await copyFile('node_modules/pdfjs-dist/build/'+file,'dist/'+file)
+for(const dir of ['cmaps','standard_fonts','wasm'])await cp('node_modules/pdfjs-dist/'+dir,'dist/'+dir,{recursive:true})
+await copyFile('node_modules/pdfjs-dist/LICENSE','dist/pdfjs-license.txt')
+await writeFile('dist/_headers',`/*
+  Content-Security-Policy: default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self'; img-src 'self' data: blob:; form-action 'self'
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Cache-Control: no-cache
+`)

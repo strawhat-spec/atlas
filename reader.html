@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ATLAS — Reading room</title>
+<link rel="stylesheet" href="/reader.css">
+<script type="module" src="/reader.mjs"></script>
+</head>
+<body>
+<header><a class="brand" href="/" aria-label="Atlas home"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M1 32 18 3v29h-5V20L6 32zM22 3l17 29H22z"/></svg>ATLAS</a>
+<nav><a href="/">Import</a><a href="/library">Library</a><a href="/read">Reader</a></nav><a class="quiet" href="/privacy">Privacy</a></header>
+<main>
+<p role="status" id="status"></p>
+<section id="import" hidden>
+<div class="lead"><div><small>01 &nbsp; / &nbsp; Research library</small>
+<h1>Read closely.<br><em>Ask freely.</em></h1>
+<p>Bring a paper or a set of notes. Search across sources, ask follow-up questions and check each answer against the page.</p></div>
+<svg class="print" aria-hidden="true" viewBox="0 0 390 225" fill="none"><circle cx="288" cy="74" r="49" fill="#ca502b"/><g id="lines" stroke="currentColor" stroke-width="1.3"></g></svg></div>
+<div class="split"><section><div id="drop">
+<small>01A &nbsp; / &nbsp; Files</small><h2>Drop your PDFs here</h2><p>Up to three text PDFs or TXT files. 5 MB each.</p>
+<input id="files" type="file" accept=".pdf,.txt" multiple hidden><button id="choose">Choose files &nbsp; ↑</button>
+</div></section>
+<section class="notes"><small>01B &nbsp; / &nbsp; Notes</small><h2>Or paste a passage</h2>
+<form id="notes"><input id="name" aria-label="Title" maxlength="120" placeholder="Document title" required>
+<textarea id="text" aria-label="Notes" placeholder="Write or paste notes…" maxlength="250000" required></textarea>
+<button class="paper">Add notes &nbsp; →</button></form></section></div>
+<p class="hint">Files are read on this device. Text and chat history stay in this browser until you remove them or clear site data. Avoid shared devices.</p>
+</section>
+<section id="library" hidden>
+<small>02 &nbsp; / &nbsp; On this device</small><h1>Library</h1>
+<p>Choose up to three sources to read together.</p>
+<div class="strip"><input id="filter" type="search" aria-label="Find a source" placeholder="Find by title"><button id="open">Open selection →</button></div>
+<div id="items"></div>
+<div class="strip"><button class="paper" id="backup">Save library copy</button><button class="paper" id="recover">Restore copy</button>
+<input type="file" id="restore" accept=".json" hidden><button id="erase" class="plain">Erase library</button></div>
+<p class="hint">A library copy includes extracted text and conversations in a readable JSON file. Keep it private.</p>
+</section>
+<section id="read" hidden>
+<div class="strip"><small>03 &nbsp; / &nbsp; Reading room</small><a href="/library">Change sources ↗</a></div>
+<div class="reader"><aside><h2>Sources</h2><div id="books"></div><p class="hint">Click a title to read the extracted text. The PDF stays on your device.</p></aside>
+<div class="content"><h1>Ask the text</h1>
+<form id="compose"><textarea id="question" maxlength="500" required aria-label="Question" placeholder="What do you want to understand?"></textarea>
+<div class="actions"><button id="ask">Review & ask →</button><button type="button" class="paper" id="search">Search locally</button><button type="button" class="plain" id="summary">Summary</button></div></form>
+<p class="hint">Review the exact text before sending. Summaries sample up to six passages. Verify answers against their sources.</p>
+<div class="strip"><small>Conversation</small><div><button class="plain" id="export">Export</button><button class="plain" id="clear">Clear</button></div></div>
+<div id="results"></div><div id="history"></div></div></div></section>
+<section id="privacy" hidden><small>04 &nbsp; / &nbsp; Privacy</small><h1>Your documents</h1>
+<h2>In this browser</h2><p>ATLAS extracts text locally. Your library and the last 30 answers per selection live in this browser profile. Anyone with access to this profile can read them. There is no account or automatic sync. Save a copy before clearing site data.</p>
+<h2>When you ask</h2><p>Local search works without sending your document. When you choose Send, the question, up to six excerpts and optional recent context go to Cloudflare Workers AI for processing by Llama 3.3. For a short document the excerpts may cover the entire text. Review the packet first. Do not submit confidential, personal or restricted material.</p>
+<h2>Removal</h2><p>Removing a source also removes its conversations from the library. Copies previously downloaded remain on your device. ATLAS has no server-side document database. Cloudflare processes requests and network information for delivery and abuse prevention.</p>
+<a href="https://developers.cloudflare.com/workers-ai/platform/data-usage/">Cloudflare data use ↗</a></section>
+</main>
+<footer><span>ATLAS &nbsp; / &nbsp; Muhammad Taimoor</span><a href="https://github.com/strawhat-spec/atlas">Source on GitHub ↗</a></footer>
+<dialog id="review"><small>Before sending</small><h2>Review your evidence</h2><p>Only the checked passages below, your question and any included context will go to Cloudflare Workers AI. Avoid sensitive content.</p><p id="prompt"></p><div id="packet"></div><div class="actions"><button id="send">Send to Cloudflare</button><button class="plain" id="cancel">Cancel</button></div></dialog>
+<dialog id="source"><form method="dialog"><button class="paper">Close ×</button></form><h2 id="label"></h2><div id="page"></div></dialog>
+</body></html>
