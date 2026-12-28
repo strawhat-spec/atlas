@@ -173,3 +173,17 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.request(),[])
         with self.assertRaises(ValueError):
             server.Workspace(self.app.folder,"https://atlas.example",{})
+
+    def test_restore(self):
+        from admin import snapshot
+        doc=self.request("documents",{"name":"Source","text":"The meeting begins on Tuesday."})["id"]
+        with patch.dict("os.environ",{"ATLAS_MODEL":""}):
+            self.request("chat",{"doc":doc,"query":"meeting"})
+        root=self.app.folder
+        snapshot(root/"atlas.db",root/"copy.db")
+        self.request("delete",{"id":doc})
+        snapshot(root/"copy.db",root/"restored.db")
+        self.assertEqual(server.execute(root/"restored.db","history",{"doc":doc})[0]["question"],"meeting")
+        self.assertIn("Tuesday",server.execute(root/"restored.db","search",{"query":"meeting"})["answer"])
+        with self.assertRaises(FileExistsError):
+            snapshot(root/"copy.db",root/"atlas.db")
