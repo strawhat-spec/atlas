@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ATLAS · Research library</title>
+<link rel="stylesheet" href="/style.css">
+<script defer src="/app.js">
+</script>
+</head>
+<body>
+<main>
+<header>
+<span id="count">
+</span>
+<small>ATLAS / LOCAL</small>
+<h1>Research library</h1>
+<p>Search local documents and inspect the exact passages behind each result.</p>
+</header>
+<div id="status" role="status">Ready</div>
+<div class="grid">
+<section>
+<h2>Index a document</h2>
+<label>PDF, DOCX or TXT up to 5 MiB<input type=file id=file accept=".pdf,.docx,.txt">
+</label>
+<p>A selected file takes priority over pasted notes.</p>
+<label>Note title<input id=name value="Launch notes">
+</label>
+<label>Notes · separate pages with ---<textarea id=notes>The review is on Friday.
+---
+The project launch is in May.</textarea>
+</label>
+<button id=add>Index document</button>
+<h2>Library</h2>
+<div id=library>
+</div>
+</section>
+<section>
+<h2>Find evidence</h2>
+<p>Index your notes first. Ask requires all key terms in one passage. Search allows partial matches.</p>
+<label>Question<input id=query value="When is the project launch?">
+</label>
+<button id=ask>Ask library</button>
+<button class=minor id=search>Search</button>
+<button class=minor id=related>Related passages</button>
+<div id=results>
+</div>
+<dialog id=dialog>
+<form method=dialog>
+<button>Close</button>
+</form>
+<div id=passage>
+</div>
+</dialog>
+</section>
+</div>
+</main>
+</body>
+</html>
