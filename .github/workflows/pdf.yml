@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      ATLAS_DATA: ${{ runner.temp }}/atlas
+      ATLAS_DATA: /tmp/atlas-review
       LIVE_AI: 'yes'
       ATLAS_MODEL: qwen2.5:1.5b
     steps:
