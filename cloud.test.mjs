@@ -1,0 +1,49 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import worker from './worker.mjs'
+import {cited,rank,streamAnswer} from './retrieval.mjs'
+const base='https://atlas.example'
+const data={question:'When?',previous:'',passages:['On Tuesday.'],consent:true}
+const good={limit:async()=>({success:true})}
+function ask(payload=data,origin=base,overrides={}){
+  return worker.fetch(new Request(base+'/api/ask',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(payload)}),
+    {READER_LIMIT:good,SITE_LIMIT:good,...overrides})
+}
+test('rejects unapproved, invalid, excessive and cross-origin input',async()=>{
+  for(const change of [{consent:false},{passages:[]},{question:' '},{previous:42},{passages:['x'.repeat(1001)]}])
+    assert.equal((await ask({...data,...change})).status,400)
+  assert.equal((await ask(data,'https://elsewhere.example')).status,403)
+  assert.equal((await ask({...data,question:'x'.repeat(33000)})).status,400)
+})
+test('fails closed on quotas and missing bindings',async()=>{
+  assert.equal((await ask()).status,503)
+  assert.equal((await ask(data,base,{SITE_LIMIT:{limit:async()=>({success:false})}})).status,429)
+})
+test('passes only reviewed content to fixed binding and decodes split SSE',async()=>{
+  const AI={run:async(model,settings)=>{
+    assert.match(model,/llama-3.3/)
+    assert.equal(settings.stream,true)
+    assert.ok(!JSON.stringify(settings).includes('SECRET'))
+    return new ReadableStream({start(c){
+      for(const chunk of ['data: {"res','ponse":"Tuesday "}', '\n\ndata: {"response":"[1]"}\r\n\r\ndata: [DONE]\n'])
+        c.enqueue(new TextEncoder().encode(chunk))
+      c.close()
+    }})
+  }}
+  const r=await ask({...data,filename:'SECRET'},base,{AI})
+  assert.equal(r.status,200)
+  assert.equal(r.headers.get('Cache-Control'),'no-store')
+  assert.equal(await streamAnswer(r,()=>{}),'Tuesday [1]')
+  await assert.rejects(streamAnswer(new Response('data: {"response":"partial"}\n'),()=>{}))
+})
+test('checks citation ranges and every paragraph',()=>{
+  assert.ok(cited('First [1]\nSecond [2]',2))
+  for(const x of ['UNKNOWN','missing','A [0]','A [3]','A [1]\nOops'])assert.ok(!cited(x,2))
+})
+test('references multiple sources with page numbers and limits',()=>{
+  const docs=[{id:'a',pages:['Food','Workshop date']},{id:'b',pages:['Workshop address']}]
+  assert.deepEqual(rank(docs,'workshop').map(h=>h.page),[2,1])
+  assert.equal(rank(docs,'What about it?','workshop').length,2)
+  assert.equal(rank(docs,'unrelated').length,0)
+  assert.equal(rank(docs,'summary').length,3)
+})

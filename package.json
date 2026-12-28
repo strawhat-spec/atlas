@@ -1,0 +1,10 @@
+{
+  "name":"atlas-reading-room","private":true,"type":"module",
+  "scripts":{
+    "build":"node build.mjs",
+    "test":"node --test cloud.test.mjs && node --check reader.mjs",
+    "verify":"npm run build && npm test && wrangler deploy --dry-run --outdir=.worker-build"
+  },
+  "dependencies":{"pdfjs-dist":"6.5.438"},
+  "devDependencies":{"wrangler":"4.177.0"}
+}

@@ -1,0 +1,15 @@
+{
+  "$schema":"node_modules/wrangler/config-schema.json",
+  "name":"atlas-strawhat-spec",
+  "main":"worker.mjs",
+  "compatibility_date":"2026-06-01",
+  "workers_dev":true,
+  "preview_urls":false,
+  "assets":{"directory":"./dist","binding":"ASSETS","run_worker_first":["/api/*"]},
+  "ai":{"binding":"AI"},
+  "ratelimits":[
+    {"name":"READER_LIMIT","namespace_id":"810101","simple":{"limit":6,"period":60}},
+    {"name":"SITE_LIMIT","namespace_id":"810102","simple":{"limit":40,"period":60}}
+  ],
+  "observability":{"enabled":false}
+}
