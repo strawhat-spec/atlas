@@ -8,7 +8,7 @@ from docx import Document
 from pypdf import PdfReader
 
 PORT = 8101
-ROUTES = {"/api/documents": "add", "/api/search": "search", "/api/ask": "ask", "/api/related": "related",
+ROUTES = {"/api/chat": "chat", "/api/documents": "add", "/api/search": "search", "/api/ask": "ask", "/api/related": "related",
           "/api/delete": "delete", "/api/passage": "passage"}
 # helpers
 class Invalid(ValueError):
@@ -39,6 +39,8 @@ def parse(p, name):
     if "data" not in p:
         return [("Page "+str(i), text) for i, text in enumerate(field(p, "text", 300000).split("---"), 1)]
     raw = base64.b64decode(field(p, "data", 7200000), validate=True)
+    if len(raw) > 5*1024*1024:
+        raise Invalid("Maximum file size is 5 MiB.")
     try:
         if name.lower().endswith(".pdf"):
             reader = PdfReader(io.BytesIO(raw))
@@ -60,12 +62,12 @@ def parse(p, name):
     raise Invalid("Supported files are PDF, DOCX and UTF-8 TXT.")
 
 
-def related(db, words):
+def related(db, words, doc=None):
     """Rank up to 512 recent passages by a corpus-trained latent semantic index."""
     import numpy as np
 
     documents = rows(db, """SELECT d.name,p.doc,p.location,p.body,p.id FROM passages p
-        JOIN documents d ON d.id=p.doc ORDER BY p.id DESC LIMIT 512""")
+        JOIN documents d ON d.id=p.doc WHERE (? IS NULL OR p.doc=?) ORDER BY p.id DESC LIMIT 512""", (doc, doc))
     if not documents:
         return []
     vocab = {w: i for i, w in enumerate(words)}
@@ -125,14 +127,15 @@ def execute(db, action, p):
         return rows(db, "SELECT body FROM passages WHERE doc=? AND location=? ORDER BY id",
                     (int(p["doc"]), field(p, "location", 100)))
     words = terms(field(p, "query", 300))
+    doc = int(p["doc"]) if "doc" in p else None
     matches = []
     if len(words) > 32:
         raise Invalid("Limit queries to 32 distinct terms.")
     if words and action == "related":
-        matches = related(db, words)
+        matches = related(db, words, doc)
     elif words:
         expr = (" AND " if action == "ask" else " OR ").join('"'+w+'"' for w in words)
         matches = rows(db, """SELECT d.name,p.doc,p.location,p.body,p.id FROM search
           JOIN passages p ON p.id=search.rowid JOIN documents d ON d.id=p.doc
-          WHERE search MATCH ? ORDER BY bm25(search),p.id LIMIT 8""", (expr,))
+          WHERE search MATCH ? AND (? IS NULL OR p.doc=?) ORDER BY bm25(search),p.id LIMIT 8""", (expr, doc, doc))
     return {"answer": matches[0]["body"] if matches else None, "sources": matches}

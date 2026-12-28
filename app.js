@@ -56,48 +56,68 @@ function save(name, content, type = 'text/plain') {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 2000);
 }
-async function refresh() {
-  const docs = await api();
-  $('library').replaceChildren();
-  $('count').textContent = docs.length + ' documents';
-  $('total').textContent=docs.reduce((sum,d)=>sum+d.passages,0)+' passages';
-  for (const d of docs) {
-    const box = card('library', d.name, d.passages + ' passages');
-    box.append(button('Remove', async () => {
-      if (!confirm('Remove this document and its index?')) return 'Cancelled';
-      await api('delete', {id:d.id});
-      $('results').replaceChildren();
-      await refresh();
-    }));
-  }
+
+const route=location.pathname.slice(1);
+const feedback=message=>$('status').textContent=message;
+function option(select,label,value){
+  const opt=el('option',label); opt.value=value; select.append(opt);
 }
-bind('add', async () => {
-  const f = $('file').files[0];
-  const payload = f ? {name:f.name, data:await bytes(f)} : {name:$('name').value, text:$('notes').value};
-  await api('documents', payload);
-  $('file').value = '';
-  await refresh();
-  return 'Indexed ' + payload.name;
-});
-for (const mode of ['ask','search','related']) bind(mode, async () => {
-  $('results').replaceChildren();
-  const {sources,answer} = await api(mode, {query:$('query').value});
-  if (!answer) return 'No supported answer in this library.';
-  for (const [i,r] of sources.entries()) {
-    const row = card('results', r.name + ' · ' + r.location+(r.similarity ? ' · relevance '+r.similarity : ''), r.body);
-    if (!i && mode === 'ask') row.prepend(el('strong','Top matching extract'));
-    row.append(button('Open evidence', async () => {
-      const parts = await api('passage', r);
-      const body = $('passage');
-      body.replaceChildren();
-      for (const x of parts) body.append(el(x.body === r.body ? 'mark' : 'p',x.body));
-      $('dialog').showModal();
-      body.querySelector('mark')?.scrollIntoView({block:'center'});
-    }));
+function renderList(items,draw){
+  $('list').replaceChildren();
+  for(const item of items)draw(item);
+}
+async function start(){
+  const state=await api();
+
+  $('count').textContent=state.length+' documents';
+  function askAbout(id){sessionStorage.setItem('atlas.doc',id);location.assign('/ask')}
+  if(!route){
+    $('sample').onclick=()=>{$('name').value='Launch notes';$('notes').value='The review is on Friday.\n---\nThe project launch is in May.'};
+    bind('add',async()=>askAbout((await api('documents',{name:$('name').value,text:$('notes').value})).id));
+    bind('upload',async()=>{
+      const f=$('file').files[0];
+      if(!f)throw Error('Select a document first.');
+      askAbout((await api('documents',{name:f.name,data:await bytes(f)})).id);
+    });
+  }else if(route==='library'){
+    const render=()=>renderList(state.filter(d=>d.name.toLowerCase().includes($('find').value.toLowerCase())),d=>{
+      const a=card('list',d.name,d.passages+' passages · '+d.created+' UTC');
+      a.append(button('Ask this source',()=>askAbout(d.id)),button('Remove',async()=>{
+        if(confirm('Remove this source and its index?')){await api('delete',{id:d.id});location.reload()}
+      }));
+    });
+    $('find').oninput=render;render();
+  }else{
+    if(!state.length){location.replace('/');return}
+    for(const d of state)option($('doc'),d.name,d.id);
+    const saved=sessionStorage.getItem('atlas.doc');
+    if(state.some(d=>String(d.id)===saved))$('doc').value=saved;
+    const reset=()=>{$('answers').replaceChildren();$('query').value='';sessionStorage.setItem('atlas.doc',$('doc').value)};
+    $('doc').onchange=reset;$('clear').onclick=reset;
+    for(const mode of ['ask','search','related'])bind(mode,async()=>{
+      const query=$('query').value.trim(),doc=Number($('doc').value);
+      const controls=['doc','ask','search','related','clear'].map($);
+      controls.forEach(c=>c.disabled=true);
+      try{
+        const res=await api(mode==='ask'?'chat':mode,{query,doc});
+        const a=el('article');
+        a.append(el('h3',query),el('strong',res.mode||'Source matches'));
+        if(mode==='ask')a.append(el('p',res.answer||'No supporting passage found. Try different terms.'));
+        if(!res.sources.length&&mode!=='ask')a.append(el('p','No matching passages.'));
+        res.sources.forEach((r,i)=>{
+          a.append(el('p','['+(i+1)+'] '+r.body),button(r.name+' · '+r.location,async()=>{
+            const parts=await api('passage',r);
+            $('passage').replaceChildren(...parts.map(x=>el(x.body===r.body?'mark':'p',x.body)));
+            $('dialog').showModal();$('passage').querySelector('mark')?.scrollIntoView({block:'center'});
+          }));
+        });
+        $('answers').prepend(a);$('query').value='';
+        a.scrollIntoView({block:'nearest'});
+        return res.sources.length+' supporting passages';
+      }finally{controls.forEach(c=>c.disabled=false)}
+    });
+    $('query').onkeydown=e=>{if(e.key==='Enter')$('ask').click()};
   }
-  return sources.length + ' matching extracts';
-});
 
-refresh().catch(err => $('status').textContent = err.message);
-
-$('query').onkeydown=e=>{if(e.key==='Enter') $('ask').click()};
+}
+start().catch(e=>feedback(e.message));

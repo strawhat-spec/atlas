@@ -7,10 +7,13 @@ from pathlib import Path
 import sqlite3
 
 import service
+import answers
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = {"/": ("ui.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
           "/style.css": ("style.css", "text/css")}
+ASSETS["/library"] = ("library.html", "text/html")
+ASSETS["/ask"] = ("ask.html", "text/html")
 LIMIT = 8 * 1024 * 1024
 
 
@@ -61,9 +64,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(payload, dict):
                     raise ValueError
             with closing(database(self.server.path)) as db, db:
-                if self.command == "POST":
+                if self.command == "POST" and action in ("add", "delete"):
                     db.execute("BEGIN IMMEDIATE")
-                result = service.execute(db, action, payload)
+                result = (answers.respond(db, payload) if action == "chat" else service.execute(db, action, payload))
         except service.Invalid as e:
             return self.respond(422, {"error": str(e)})
         except (ValueError, TypeError, KeyError, OverflowError, RecursionError):

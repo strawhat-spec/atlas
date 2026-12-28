@@ -33,6 +33,12 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(result.status, status, body[:200])
         return json.loads(body) if "application/json" in result.getheader("Content-Type") else body
 
+    def test_pages(self):
+        for path in ['/', '/library', '/ask']:
+            self.assertIn(b'aria-current="page"', self.request(path))
+        self.assertIn(b'fetch(', self.request('/app.js'))
+        self.request('/pages.py', status=404)
+
     def test_routes(self):
         self.assertIn(b"app.js", self.request("/"))
         self.assertIn(b"fetch(", self.request("/app.js"))
@@ -43,6 +49,24 @@ class ApiTest(unittest.TestCase):
         route = next(iter(server.service.ROUTES))
         self.request(route, [], 400)
         self.request(route, {}, 415, {"Content-Type":"text/plain"})
+
+    def test_selected_document(self):
+        a=self.request("documents", {"name":"A","text":"Launch is in May."})["id"]
+        self.request("documents", {"name":"B","text":"Launch is in June."})
+        for route in ("search","related","chat","ask"):
+            data=self.request(route,{"doc":a,"query":"launch"})
+            self.assertEqual([x["doc"] for x in data["sources"]],[a])
+        self.assertIsNone(self.request("chat", {"doc":a,"query":"June"})["answer"])
+
+    def test_local_model_contract(self):
+        doc=self.request("documents", {"name":"A","text":"Launch in May."})["id"]
+        with patch.dict("os.environ",{"ATLAS_MODEL":"test"}), patch("answers.generate") as generator:
+            generator.return_value="May [1]"
+            self.assertEqual(self.request("chat",{"doc":doc,"query":"launch"})["answer"],"May [1]")
+            generator.return_value="June [7]"
+            self.assertEqual(self.request("chat",{"doc":doc,"query":"launch"})["answer"],"Launch in May.")
+            generator.side_effect=TimeoutError
+            self.assertEqual(self.request("chat",{"doc":doc,"query":"launch"})["answer"],"Launch in May.")
 
     def test_text(self):
         data = {"name":"Test", "text":"Review in March.---The launch is in May."}
