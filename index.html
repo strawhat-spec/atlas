@@ -1,0 +1,30 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>ATLAS | Knowledge & research</title><style>*{box-sizing:border-box}body{background:#f5efff;color:#211530;font:17px/1.55 system-ui;margin:0}main{max-width:780px;margin:auto;padding:5vw}h1{margin:5px 0;font-size:40px}button,input,textarea{font:inherit;border-radius:14px;border:1px solid #d7c8ed;padding:10px 14px;max-width:100%;margin:6px 3px}input:not([type=checkbox]),textarea,output{display:block;width:100%;margin:10px 0}textarea{height:155px;font:15px/1.5 monospace}button{background:#5929bb;color:white;cursor:pointer}button:disabled{opacity:.5}output{white-space:pre-wrap;overflow-wrap:anywhere;background:white;padding:20px;border-radius:15px}canvas{width:49%;border-radius:12px}small{color:#6324bc;font-weight:bold}</style><main><small>LOCAL DEMO / KNOWLEDGE & RESEARCH</small><h1>ATLAS</h1><p>Find exact evidence across pasted pages. Separate pages with --- or load a small TXT file. This uses word matching, without AI or PDF parsing.</p><label>Library <input type=file id=file accept=".txt"></label><textarea id=pages aria-label="Page text">The design review is on Friday.
+---
+The project launch is in May.</textarea><label>Question<input id=query value="When is the project launch?"></label><button id=go>Find evidence</button><output id=out aria-live=polite>Ready. Data resets on reload.</output></main>
+<script>
+const by=id=>document.getElementById(id),report=s=>by('out').textContent=s
+function retrieve(source,question){
+ const words=s=>s.toLowerCase().match(/[a-z0-9]+/g)||[]
+ const keys=words(question).filter(w=>!('a an what is do does when will did are how why where who of in on for to the and can it at'.split(' ').includes(w)))
+ if(!keys.length)return null
+ for(const [n,page] of source.split('---').entries()){
+  const line=page.split(/\n|(?<=[.!?])\s+/).find(l=>keys.every(w=>words(l).includes(w)))
+  if(line)return {page:n+1,line:line.trim()}
+ }
+ return null
+}
+function init(){
+ const src=by('pages')
+ by('file').onchange=async e=>{let f=e.target.files[0];if(!f)return
+ if(f.size>200000||!f.name.toLowerCase().endsWith('.txt'))return report('Choose a TXT file up to 200 KB. Existing text preserved.')
+ try{const text=await f.text();src.value=text;report('Text loaded. Search when ready.')}catch{report('Could not load this file. Existing text preserved.')}}
+ src.oninput=by('query').oninput=()=>report('Search again after editing.')
+ by('go').onclick=()=>{
+ const hit=retrieve(src.value,by('query').value)
+ report(hit?'Page '+hit.page+' • “'+hit.line+'”':'No matching evidence. Try a question with terms from one sentence.')
+ if(hit){let a=src.value.indexOf(hit.line);src.focus();src.setSelectionRange(a,a+hit.line.length)}
+ }
+}
+
+init()
+</script></html>
