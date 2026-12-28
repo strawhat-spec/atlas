@@ -1,15 +1,37 @@
-# ATLAS — Knowledge & research
+# ATLAS — Research library
 
-Standalone browser demo by Muhammad Taimoor. Find exact evidence across pasted pages. Separate pages with --- or load a small TXT file. This uses word matching, without AI or PDF parsing.
+**Local development version 0.3** · Muhammad Taimoor
 
-## Run
-Open index.html, or run `python -m http.server 8080 --bind 127.0.0.1` here and visit http://127.0.0.1:8080. Use sample data. Inputs are in memory and reset on reload.
+Index trusted text PDFs, DOCX, TXT or pasted pages with SQLite FTS5. Search with BM25, retrieve related passages using local latent semantic indexing or ask for an exact extract. Inspect highlighted evidence and remove indexed documents.
 
-## Architecture and tests
-The form, browser logic and presentation live in index.html. No external dependencies, database, accounts or server API. Run `node test.mjs` with Node 24 for core checks. Browser UI testing is separate.
+## Start locally
 
-## Next milestone
-Add document parsing, semantic search and citation evaluation.
+Use Python 3.12 with SQLite support. Run these commands in this repository.
 
-## Publishing
-Use this folder alone as the root of the atlas repository. Optional static hosting can serve index.html. Review visibility and license before publishing. No hosting enabled by this package.
+    python -m venv .venv
+    source .venv/bin/activate
+    python -m pip install -r requirements.txt
+    python server.py
+
+On Windows PowerShell, replace the second command with **.\.venv\Scripts\Activate.ps1**.
+
+Open [the local app](http://127.0.0.1:8101/). Set the PORT environment variable to change the port. Stop with Ctrl+C.
+
+## Workspace pages
+
+- `/` — Add a source
+- `/library` — Library
+- `/ask` — Ask & search
+
+Start with notes or upload a trusted document. Choose a document in the library to ask questions. Search and citations are limited to the selected document. The chat transcript lives in the page until navigation. Scans need OCR before import.
+
+### Optional local answers
+
+With Ollama running on localhost and a downloaded local model, set ATLAS_MODEL to its installed model tag before running server.py. Use a local-only Ollama configuration and non-sensitive samples. The app sends the question and up to five passages to the loopback chat endpoint. Generated answers can be inaccurate. Check the linked passages. Missing or invalid citations fall back to extractive results. No model is bundled.
+
+
+## Release boundary
+
+The Python server is the entry point for the local product. The legacy index.html is a separate browser example. Do not expose the loopback development server to public traffic. A public release requires user isolation, resource quotas, persistent storage, backups and monitoring.
+
+Run `python -m unittest -v` and `node --check app.js` before review.

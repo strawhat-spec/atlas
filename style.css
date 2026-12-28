@@ -1,0 +1,96 @@
+:root{--bg:#f5f3fb;--panel:#fff;--line:#dfdbec;--ink:#221a38;--muted:#675d78;--accent:#6441c6;--on:white;--r:19px;}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding:28px}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif;accent-color:var(--accent)}
+main{width:min(1360px,94%);margin:auto;padding-bottom:36px}
+nav,.row,.bar{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+nav{height:auto;min-height:76px;border-bottom:1px solid var(--line);margin-bottom:22px}
+nav b{font-size:19px;letter-spacing:.14em;margin-right:20px;display:flex;align-items:center;gap:12px}
+nav svg{width:32px;height:32px;color:var(--accent)}
+nav a{font-size:14px;text-decoration:none;color:var(--muted);padding:7px}
+nav a:hover{color:var(--ink)}
+#count{margin-left:auto;font-weight:650;color:var(--accent)}
+.bar{justify-content:space-between;margin:16px 0}
+#status{font-weight:600;font-size:14px}
+small,.tag,footer{font:600 12px/1.6 ui-monospace,monospace;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+footer{margin-top:32px;border-top:1px solid var(--line);padding:18px 0}
+h1,h2,h3,p{margin:0 0 12px}
+h1{font-size:clamp(32px,3vw,50px);letter-spacing:-.05em;line-height:1.1}
+h2{font-size:20px;letter-spacing:-.035em}
+h3{font-size:16px}
+p{white-space:pre-wrap;color:var(--muted)}
+section,aside,dialog,.box{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:23px;min-width:0;color:inherit;overflow-wrap:anywhere}
+.grid{display:grid;gap:18px;align-items:start}
+.stack{display:grid;gap:16px;min-width:0}
+article{margin-top:14px;padding:16px;background:var(--bg);border-radius:calc(var(--r)*.7);border:1px solid var(--line);overflow-wrap:anywhere}
+article p{font-size:14px;margin-bottom:6px}
+button,input,textarea,select,section a{font:inherit;color:inherit;max-width:100%}
+input:not([type=checkbox]),textarea,select{display:block;background:var(--bg);border:1px solid var(--line);border-radius:9px;width:100%;padding:11px 12px;margin:6px 0 14px;color:var(--ink)}
+textarea{resize:vertical;min-height:118px}
+input[type=file]{font-size:13px}
+label{display:block;font-size:14px;font-weight:550;color:var(--muted);margin:9px 0}
+button,section a{display:inline-block;cursor:pointer;text-decoration:none;background:var(--accent);color:var(--on);padding:11px 16px;border:1px solid transparent;border-radius:10px;font-size:14px;font-weight:700;margin:4px 5px 4px 0;transition:transform .2s,filter .2s}
+button:hover,section a:hover{transform:translateY(-2px);filter:brightness(1.09)}
+button:disabled{opacity:.56;cursor:progress}
+.minor{background:var(--panel);color:var(--accent);border-color:var(--line)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+summary{cursor:pointer;color:var(--accent);font-weight:650}
+details[open] summary{margin-bottom:12px}
+dialog{width:min(640px,94vw);padding:36px}
+dialog::backdrop{background:#10122988;backdrop-filter:blur(6px)}
+.empty:empty:after{content:attr(data-help);display:block;text-align:center;padding:28px 12px;border:1px dashed var(--line);color:var(--muted);border-radius:var(--r);margin-top:16px}
+meter,progress{width:100%;height:10px}
+img,canvas{max-width:100%}
+[hidden]{display:none!important}
+
+.grid{grid-template-columns:32% 1fr}
+header{background:radial-gradient(circle at 90% 0,#885fdc,#392468 54%,#28184e);position:relative;padding:34px;border-radius:24px;color:white;overflow:hidden}
+header p,header label,header small{color:#ede5ff}
+header h1,#results article p,#passage{font-family:Georgia,serif;font-weight:400}
+header h1{font-size:clamp(38px,4vw,64px);margin-top:10px}
+header #query{background:white;font-size:19px;padding:16px}
+header button{background:#d9fb94;color:#241b36}
+header .minor{background:#ffffff12;color:white;border-color:#ffffff55}
+header>*{position:relative}
+.pages{position:absolute;right:14%;top:14%;transform:rotate(-17deg)}
+.pages i{position:absolute;width:76px;height:96px;border:1px solid #fff9;background:linear-gradient(120deg,#fff9,#c39dff22);border-radius:8px;animation:leaf 3s ease-in-out infinite alternate}
+.pages i:nth-child(2){left:-17px;top:9px;animation-delay:-1s}.pages i:last-child{left:-34px;top:18px;animation-delay:-2s}
+@keyframes leaf{to{transform:translateY(-10px) rotate(9deg)}}
+#add{width:100%}aside p{font-size:13px}
+#results article{border-left:4px solid var(--accent);animation:page .5s ease-out}
+#results article p{font-size:24px;color:var(--ink);margin:12px 0}
+strong{color:var(--accent)}mark{background:#edffae;padding:4px}
+@keyframes page{from{transform:translateY(14px);opacity:0}}
+@media(max-width:1100px){.pages{display:none}header{padding:22px}}
+@media(max-width:900px){
+main .grid,main .workspace{display:flex;flex-direction:column;align-items:stretch}
+main{width:94%}section,aside,.box{padding:16px}
+nav{padding:12px 0;gap:6px}nav b{margin-right:0}nav a{order:3}nav #count{font-size:12px}
+main .row{gap:6px}main .wide{grid-column:auto}
+input,textarea{font-size:16px}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+
+nav [aria-current]{background:var(--panel);border:1px solid var(--line);border-radius:30px;color:var(--accent);padding:7px 16px;font-weight:bold}
+nav a{transition:color .2s,transform .2s}
+nav a:hover{transform:translateY(-2px)}
+.deck{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(315px,100%),1fr));align-items:start}
+.deck article{background:var(--panel);padding:22px;margin:0;min-width:0;transition:border-color .3s}
+.deck article:hover{border-color:var(--accent)}
+.work{max-width:1000px;margin:30px auto}
+.work>h1{margin-bottom:24px}
+.work>section{margin:14px 0}
+.work a{color:var(--accent);background:none}
+.rail{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.rail>*{flex:1;min-width:min(200px,100%)}
+.rail input,.rail select{margin:0}
+#status{overflow-wrap:anywhere}
+@media(prefers-reduced-motion:no-preference){
+@view-transition{navigation:auto}
+.work{animation:arrive .48s cubic-bezier(.2,.75,.2,1)}
+.deck article{animation:arrive .5s both}
+.deck article:nth-child(2){animation-delay:.08s}
+.deck article:nth-child(3){animation-delay:.16s}
+}
+@keyframes arrive{from{opacity:0;transform:translateY(16px)}}
+.work .deck{margin-top:20px}header select{color:#25163f}#answers article p{font:21px/1.55 Georgia,serif;color:var(--ink)}#answers article{animation:none}#answers strong{display:block;margin:10px 0}@media(prefers-reduced-motion:no-preference){#answers article{animation:page .4s}}

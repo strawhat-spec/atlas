@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ATLAS · Add a source</title>
+<link rel="stylesheet" href="/style.css">
+<script defer src="/app.js">
+</script>
+</head>
+<body>
+<main>
+<nav>
+<b>
+<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+<path d="M2 10L16 3L30 10L16 17Z M2 16L16 23L30 16 M2 22L16 29L30 22"/>
+</svg>ATLAS</b>
+<a href="/" aria-current="page">Add a source</a>
+<a href="/library">Library</a>
+<a href="/ask">Ask & search</a>
+<span id="count"></span></nav>
+<div class="bar"><small>Local / Add a source</small><div id="status" role="status">Ready</div></div>
+<div class="work"><header><div class="pages" aria-hidden="true"><i></i><i></i><i></i></div><small>01 / Collect</small>
+<h1>Start with a source.</h1><p>Bring a document or paste your notes. Then ask questions with page references.</p></header>
+<div class="deck"><section><h2>Upload a document</h2><p>Text PDFs, DOCX and UTF-8 text. Up to 5 MiB.</p>
+<label>Choose file<input type="file" id="file" accept=".pdf,.txt,.docx"></label>
+<button id="upload">Index file →</button></section>
+<section><h2>Write or paste notes</h2><label>Title<input id="name" maxlength="180" placeholder="Research notes"></label>
+<label>Notes · use --- between pages<textarea id="notes" placeholder="Paste text here…"></textarea></label>
+<button id="add">Index notes →</button><button id="sample" class="minor">Use example</button></section></div></div>
+<footer>ATLAS · Local workspace</footer></main></body></html>
