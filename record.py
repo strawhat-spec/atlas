@@ -82,7 +82,8 @@ with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"))
     ctx=browser.new_context(viewport={"width":1440,"height":900})
     p=ctx.new_page()
-    p.set_default_timeout(120000)
+    p.set_default_timeout(15000)
+    p.on("pageerror", lambda error: print(error,flush=True))
     p.goto("http://127.0.0.1:8101/")
     xy=(960,120)
     p.wait_for_selector("#count:not(:empty)")
@@ -90,9 +91,12 @@ with sync_playwright() as pw:
     hold(2)
     aim("#file").set_input_files(file)
     hold(1.5)
-    click("#upload",.6)
+    aim("#upload").click()
+    p.wait_for_url("**/ask",timeout=15000)
+    p.wait_for_timeout(600)
     p.wait_for_selector("#query:enabled")
     hold(2)
+    checks=[]
     for n,(question,check) in enumerate([
         ("When and where is the workshop?",["18","may","muzaffarabad"]),
         ("What should I bring to it?",["notebook","water bottle"])]):
@@ -101,7 +105,7 @@ with sync_playwright() as pw:
             p.keyboard.insert_text(question[i:i+2])
             shot(2)
         hold(.8)
-        with p.expect_response("**/api/chat") as response:
+        with p.expect_response("**/api/chat",timeout=115000) as response:
             click("#ask",1)
         answer=response.value.json()
         print(answer,flush=True)
@@ -109,16 +113,21 @@ with sync_playwright() as pw:
         hold(4)
         p.screenshot(path=f"captures/answer-{n}.png")
         if os.getenv("LIVE_AI"):
-            assert "local AI" in answer["mode"]
-            assert all(word in answer["answer"].lower() for word in check)
+            checks.append("local AI" in answer["mode"])
+            checks.append(all(word in (answer.get("answer") or "").lower() for word in check))
         if n==0:
             click("#answers article button",2.8)
             click("#dialog button",.6)
     with p.expect_download() as download:
         click("#export",.8)
     assert "workshop" in Path(download.value.path()).read_text()
-    click('nav a[href="/library"]',2)
-    click("#list button",1)
+    aim('nav a[href="/library"]').click()
+    p.wait_for_url("**/library",timeout=15000)
+    p.wait_for_timeout(600)
+    hold(2)
+    aim("#list button").click()
+    p.wait_for_url("**/ask",timeout=15000)
+    p.wait_for_timeout(600)
     p.wait_for_function("document.querySelectorAll('#answers article').length===2")
     hold(3)
     p.set_viewport_size({"width":390,"height":844})
@@ -128,3 +137,4 @@ with sync_playwright() as pw:
     browser.close()
 proc.stdin.close()
 assert proc.wait()==0
+assert all(checks), checks
