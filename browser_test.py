@@ -178,3 +178,8 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),l
     b.close()
     server.shutdown()
     print('Browser checks passed with an intercepted stream.')
+
+# Include an incremental scan in the existing browser CI job.
+import subprocess
+import sys
+subprocess.run([sys.executable, 'long_test.py', '64'], check=True)

@@ -75,3 +75,15 @@ test('OCR offsets line up with the original word boxes after a heading',()=>{
  assert.equal(text.slice(boxes[1].start),'Meet at noon.')
  assert.equal(boxes[1].y,.54)
 })
+import {validate,nextPage,MAX_BYTES} from './long.mjs'
+test('large import capacity is independent of legacy limits',()=>{
+  validate(MAX_BYTES,10000)
+  assert.throws(()=>validate(MAX_BYTES+1,10000),/512/)
+  assert.throws(()=>validate(1,10001),/10,000/)
+})
+test('resume indexes gaps after prioritizing the end',()=>{
+  const done=new Set([1,2,10000])
+  assert.equal(nextPage(done,10000,10000),3)
+  assert.equal(nextPage(done,10000,5000),5000)
+  assert.equal(nextPage(done,2,1),0)
+})

@@ -1,5 +1,5 @@
 const stop=new Set('a the and are of at in to my me is this on it where who how what when which would will could should i was do does that for an with from about please explain'.split(' '))
-const words=text=>(text.toLowerCase().normalize('NFKC').match(/[\p{L}\p{N}]+/gu)||[]).filter(w=>!stop.has(w)).map(w=>w.replace(/(ing|ed|s)$/i,m=>w.length>5? '':m))
+export const words=text=>(text.toLowerCase().normalize('NFKC').match(/[\p{L}\p{N}]+/gu)||[]).filter(w=>!stop.has(w)).map(w=>w.replace(/(ing|ed|s)$/i,m=>w.length>5? '':m))
 export function rank(docs,question,previous=''){
   const chunks=[]
   for(const d of docs) d.pages.forEach((page,n)=>{
