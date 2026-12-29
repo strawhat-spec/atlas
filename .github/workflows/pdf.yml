@@ -1,0 +1,39 @@
+name: PDF conversation
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/pdf.yml', 'record.py']
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ATLAS_DATA: /tmp/atlas-review
+      LIVE_AI: 'yes'
+      ATLAS_MODEL: qwen2.5:1.5b
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Prepare CPU inference and browser
+        run: |
+          docker run -d --name inference -p 127.0.0.1:11434:11434 -e OLLAMA_NO_CLOUD=1 ollama/ollama:0.12.6
+          python -m pip install -r requirements.txt playwright==1.55.0 imageio-ffmpeg==0.6.0 reportlab==4.4.4
+          docker exec inference ollama pull "$ATLAS_MODEL" 2> "$RUNNER_TEMP/pull.log" || { tail -c 700 "$RUNNER_TEMP/pull.log"; exit 1; }
+          docker exec inference ollama list
+      - name: Verify PDF, follow-up, references, export and persistence
+        run: |
+          python server.py &
+          curl --retry 8 --retry-connrefused -fsS http://127.0.0.1:8101/health
+          python -u record.py
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: atlas-proof
+          path: captures/
+          retention-days: 2

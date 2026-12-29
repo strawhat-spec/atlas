@@ -6,3 +6,9 @@ local-data/
 .venv/
 __pycache__/
 *.pyc
+
+dist/
+.worker-build/
+.wrangler/
+.dev.vars*
+captures/

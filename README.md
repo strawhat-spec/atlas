@@ -1,37 +1,62 @@
-# ATLAS — Research library
+# ATLAS | Reading room
 
-**Local development version 0.3** · Muhammad Taimoor
+ATLAS includes a browser workspace for visitors and a separate offline Python application. The browser workspace has four routes. Import reads text PDFs, TXT files and notes. Library manages sources and local backups. Reader searches, compares and asks about up to three sources. Privacy describes data handling.
 
-Index trusted text PDFs, DOCX, TXT or pasted pages with SQLite FTS5. Search with BM25, retrieve related passages using local latent semantic indexing or ask for an exact extract. Inspect highlighted evidence and remove indexed documents.
+## Browser edition
 
-## Start locally
+Use Node 24 with npm. Install with `npm ci --ignore-scripts` and run `npm run verify`. This builds an allowlist of static assets from the locked PDF.js release, checks the Worker and client, and performs a Wrangler dry run. Run `python browser_test.py` with Playwright, ReportLab and Chrome to check real PDF parsing, a simulated stream and mobile layout. Set CHROME_BIN if Chrome is outside /usr/bin/google-chrome. The Cloud reader workflow runs these tests without cloud credentials.
 
-Use Python 3.12 with SQLite support. Run these commands in this repository.
+The production entry point is worker.mjs with wrangler.jsonc. The Python server and index.html are not part of the cloud build. No browser key, paid API or local Ollama installation is needed by visitors. Only use a verified Workers Free account with available AI quota. Confirm the Worker name is unused or belongs to this ATLAS project and that the two rate-limit namespace IDs are allocated to this project alone. For Workers Builds connect this repository alone, select the tested revision, build with `npm run build`, and use `npx wrangler deploy` after approval. Never publish the repository root as static assets.
 
+### Data and service boundaries
+
+- Text is extracted in the browser with PDF.js, up to 5 MiB and 80 pages per PDF. This edition accepts text layers only. Route scans and DOCX to the offline edition. Every guest library belongs to a single browser profile. There is no server identity, password or password recovery. Use a separate trusted profile. Local data is readable by anyone using that profile.
+- Up to 20 sources are stored in IndexedDB with the most recent 30 exchanges per selection, capped at 120 total. Backups contain extracted text and history only. New PDFs stay in IndexedDB for page previews. Old imports and restored copies show highlighted extracted text. File contents, titles and history are never written into Worker storage. Send shares a question, up to six automatically ranked passages and up to two recent AI exchanges with the provider. They can include sensitive details or the entire text of short sources.
+- Local lexical ranking prefers overlapping question terms and samples passages for summaries. Use the Exact from the book toggle or prefix a question with `#exact` to search locally without an AI request. Quotes use extracted wording with whitespace normalized. Canvas highlights are approximate for complex fonts and layouts. Detach changes the chat selection. Library removal deletes a source locally. The model receives only the selected evidence. Click references to verify statements. Citation numbers are range-checked. Factual accuracy and relevance require human review.
+- AI requests run on demand through Cloudflare Workers AI with Meta Llama 3.3 70B. Follow provider and model terms. The free daily allowance is shared across the account. Rate limits are approximate per Cloudflare location, six per minute by client IP and forty per minute by site. Origin and consent checks protect browser flows. They cannot authenticate arbitrary clients. Use Cloudflare abuse controls and monitor consumption before opening to heavy traffic. At quota exhaustion, local reading and exact matching remain available.
+- No production logging of prompts or PDF text is configured in this app. Inspect Cloudflare infrastructure metrics for 429/5xx responses, request latency and remaining allowance. Never include real user documents in diagnostics.
+
+### Release procedure
+
+1. Verify the Cloud reader and Python checks for the intended revision. Confirm Workers Free, model availability, HTTPS and the Worker route. No deployment is triggered by CI.
+2. After authorized deployment run `node smoke.mjs https://atlas-strawhat-spec.YOUR-SUBDOMAIN.workers.dev` using the actual URL. This consumes a small amount of the free quota. The health endpoint alone does not verify model availability.
+3. Upload a synthetic two-page PDF and inspect the real answer, follow-up, page link, unchecked text exclusion, throttling and mobile browser. Validate request duration and error rate under expected traffic. Verify local backup and deletion after an update.
+4. On regression, disable the public route or roll back to the last verified Worker version in Deployments. Recheck the smoke test before restoring traffic. Browser libraries remain on devices. Do not change storage keys without migration tests.
+
+
+## Offline Python edition
+
+Upload a PDF, select a source, ask a question and open its page references. ATLAS runs Qwen 2.5 1.5B through Ollama on the same machine as the Python service. No API key or metered AI service is required. This build targets personal use and small, invite-only pilots.
+
+## Run locally
+
+Install Python 3.12 with SQLite FTS5 and [Ollama](https://ollama.com/download). Start Ollama locally with cloud features disabled. Run these commands in the ATLAS checkout.
+
+    ollama pull qwen2.5:1.5b
     python -m venv .venv
     source .venv/bin/activate
     python -m pip install -r requirements.txt
     python server.py
 
-On Windows PowerShell, replace the second command with **.\.venv\Scripts\Activate.ps1**.
+On Windows PowerShell use .\.venv\Scripts\Activate.ps1 in place of the source command. Open http://127.0.0.1:8101/ on a trusted device. The local mode has one shared library accessible to other programs and users on that device. Never forward this port directly. The standalone index.html is the earlier example. Use the Python entry point for the full application.
 
-Open [the local app](http://127.0.0.1:8101/). Set the PORT environment variable to change the port. Stop with Ctrl+C.
+1. Upload a PDF, DOCX or UTF-8 TXT file up to 5 MiB, or paste notes separated with three hyphens between pages. Maximum 80 PDF pages, 300,000 characters, 6,000 passages and 50 documents per library. For image-only pages, install Poppler and Tesseract English on PATH. Linux packages are poppler-utils, tesseract-ocr and tesseract-ocr-eng. Split scans into groups of up to eight pages. Mixed pages with a text layer may omit image text.
+2. Ask questions using names or terms in the document. Open numbered buttons to verify context. Keyword search uses SQLite FTS5. Related passages uses a local latent semantic index over up to 512 recent passages. Chat retrieves up to five passages and includes up to three previous exchanges. Summaries sample up to five passages and may miss details. Generated statements and citation relevance require verification. This small model can struggle with long, ambiguous or multilingual questions.
+3. Export a plain text transcript or clear chat. The latest 50 exchanges per source persist in SQLite alongside extracted text. File bytes are processed transiently. Removal deletes the indexed document and its turns from the active database. Existing backups and exports require separate retention controls.
+4. ATLAS_MODEL selects an installed local model. An empty string disables generation. Missing models or missing citation IDs lead to labeled extracts or related text. No matching evidence produces a no-match result. Selecting a model in configuration does not establish its availability.
 
-## Workspace pages
+## Restricted pilot
 
-- `/` — Add a source
-- `/library` — Library
-- `/ask` — Ask & search
+Run a single process as an unprivileged Linux user with a dedicated persistent directory outside the checkout. Set ATLAS_DATA to that directory. For each member run python admin.py key member_name privately. Give only the random access key to that member through a secure channel. Merge the printed hash entries into one JSON object in ATLAS_KEYS via the service environment. Set ATLAS_ORIGIN to the exact external HTTPS origin without trailing slash. Never commit keys, production data or environment files. Do not reuse account names for new members. Restart after rotating or removing credentials. Sessions expire after eight hours or on restart. Each account has a separate database.
 
-Start with notes or upload a trusted document. Choose a document in the library to ask questions. Search and citations are limited to the selected document. The chat transcript lives in the page until navigation. Scans need OCR before import.
+Use a TLS reverse proxy on the same host, preserve Host and Origin, reject unrecognized hosts, cap request bodies at 8 MiB and allow 120 seconds for answers. Only the proxy should be externally reachable. Keep Ollama on loopback. The server uses same-origin requests, secure HttpOnly cookies in hosted mode, per-account work limits and a shared login throttle. The /health route reports process liveness only. Check a known document answer separately for model readiness.
 
-### Optional local answers
+### Backup and restore
 
-With Ollama running on localhost and a downloaded local model, set ATLAS_MODEL to its installed model tag before running server.py. Use a local-only Ollama configuration and non-sensitive samples. The app sends the question and up to five passages to the loopback chat endpoint. Generated answers can be inaccurate. Check the linked passages. Missing or invalid citations fall back to extractive results. No model is bundled.
+Run python admin.py snapshot local-data/atlas.db /secure/location/backup.db with a new destination. For hosted use, take one snapshot per account database. Protect and encrypt backups separately. To restore, stop ATLAS, preserve the current directory, use the same snapshot command from the backup to a new empty directory with the expected database filename and point ATLAS_DATA there. Verify the library, search and history before reopening traffic. Rolling back code also requires restoring the matching database version. Existing local databases gain the turns table on access.
 
+### Release checks
 
-## Release boundary
+Run python -m unittest -v, node --check app.js and node test.mjs. The PDF conversation workflow runs a real local model against a synthetic two-page file. Use only generated samples for CI recordings. The workflow needs no production secrets. Its video compresses waiting time.
 
-The Python server is the entry point for the local product. The legacy index.html is a separate browser example. Do not expose the loopback development server to public traffic. A public release requires user isolation, resource quotas, persistent storage, backups and monitoring.
-
-Run `python -m unittest -v` and `node --check app.js` before review.
+Before public access, validate the intended host with TLS, CPU and memory load tests, alerts, scheduled encrypted backups and recovery drills. Isolate parsers from network and storage at the OS level. Current subprocess limits do not sandbox hostile files. Review threat boundaries, deletion policies and model quality on representative documents. Keep access restricted to trusted users and documents until then. No public deployment is included.

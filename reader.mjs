@@ -1,0 +1,398 @@
+import {rank,grounded,excerpt,streamAnswer} from './retrieval.mjs'
+const $=id=>document.getElementById(id)
+const el=(name,text='')=>Object.assign(document.createElement(name),{textContent:text})
+const status=text=>{$('status').textContent=text}
+function guard(fn){
+  return async event=>{
+    event?.preventDefault()
+    try{await fn(event)}catch(e){status(e.message||'Action failed.');$('status').scrollIntoView({block:'nearest'})}
+  }
+}
+function button(label,fn){
+  const b=el('button',label)
+  b.className='paper'
+  b.onclick=guard(fn)
+  return b
+}
+const route=location.pathname.replace(/\.html$/,'').replaceAll('/','')||'import'
+const max=5*1024*1024
+let db,docs=[],turns=[],selected=[],picked=new Set(),controller
+function database(){
+  return new Promise((resolve,reject)=>{
+    const req=indexedDB.open('atlas-reader',1)
+    req.onupgradeneeded=()=>req.result.createObjectStore('shelf')
+    req.onerror=()=>reject(Error('Allow browser storage to use this library.'))
+    req.onsuccess=()=>resolve(req.result)
+  })
+}
+let revision=0
+function shelf(write=false){
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction('shelf',write?'readwrite':'readonly')
+    const store=tx.objectStore('shelf'),get=store.get('library')
+    get.onsuccess=()=>{
+      const saved=get.result||{docs:[],turns:[],revision:0}
+      if(!write){({docs,turns,revision}=saved);return}
+      if(saved.revision!==revision){tx.abort();return}
+      store.put({docs,turns,revision:revision+1},'library')
+    }
+    tx.oncomplete=()=>{if(write)revision++;resolve()}
+    tx.onabort=()=>reject(Error('Storage full or another tab changed your library. Reload before continuing.'))
+  })
+}
+function checkDocs(list){
+  if(!Array.isArray(list)||list.length>20)throw Error('Keep up to 20 sources on this device.')
+  for(const d of list){
+    if(!/^[a-f0-9-]{36}$/.test(d.id)||typeof d.name!=='string'||!d.name.trim()||d.name.length>180||
+      !Array.isArray(d.pages)||d.pages.length>80||!d.pages.every(x=>typeof x==='string')||
+      !d.pages.join('').trim()||d.pages.join('').length>250000)throw Error('Use readable text up to 250,000 characters per file.')
+  }
+  if(new Set(list.map(x=>x.id)).size!==list.length)throw Error('Duplicate source identifiers.')
+}
+async function extract(file){
+  if(file.size>max)throw Error('Choose a file up to 5 MB.')
+  if(/\.txt$/i.test(file.name))return [await file.text()]
+  if(!/\.pdf$/i.test(file.name))throw Error('Choose a PDF or TXT file.')
+  const pdfjs=await import('/pdf.mjs')
+  pdfjs.GlobalWorkerOptions.workerSrc='/pdf.worker.mjs'
+  const task=pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,
+    enableXfa:false,disableFontFace:true,useSystemFonts:false,cMapUrl:'/cmaps/',cMapPacked:true,
+    standardFontDataUrl:'/standard_fonts/',wasmUrl:'/wasm/',maxImageSize:4000000})
+  const timeout=window.setTimeout(()=>task.destroy(),30000)
+  try{
+    const pdf=await task.promise
+    if(pdf.numPages>80)throw Error('Choose up to 80 pages.')
+    const pages=[]
+    for(let i=1;i<=pdf.numPages;i++){
+      status('Reading page '+i+' of '+pdf.numPages+'…')
+      const page=await pdf.getPage(i)
+      const content=await page.getTextContent()
+      const text=content.items.map(item=>item.str||'').join(' ').replace(/\s+/g,' ').trim()
+      pages.push(text)
+      page.cleanup()
+      if(pages.join('').length>250000)throw Error('Split the document into shorter parts.')
+    }
+    if(!pages.some(Boolean))throw Error('Image-only PDF. Run OCR first or use the offline ATLAS edition.')
+    return pages
+  }catch(e){
+    if(e.name==='PasswordException')throw Error('Choose an unlocked PDF.')
+    throw e
+  }finally{clearTimeout(timeout);await task.destroy()}
+}
+async function add(list){
+  checkDocs([...docs,...list])
+  if(list.some(d=>docs.some(old=>old.pages.join('\n')===d.pages.join('\n'))))throw Error('Already imported. Open the library.')
+  docs.unshift(...list)
+  await shelf(true)
+  openDocs(list)
+}
+function openDocs(list){
+  if(!list.length||list.length>3)throw Error('Choose one to three sources.')
+  sessionStorage.setItem('atlasSelection',JSON.stringify(list.map(d=>d.id)))
+  location.assign('/read')
+}
+function imports(){
+  for(let i=0;i<30;i++){
+    const path=document.createElementNS('http://www.w3.org/2000/svg','path')
+    const y=70+i*3.9
+    path.setAttribute('d','M12 '+y+' Q100 '+(y-52+i)+' 193 '+(y+31)+' Q277 '+(y-43+i*.55)+' 378 '+(y-4))
+    $('lines').append(path)
+  }
+  const files=guard(async event=>{
+    const list=[...(event.dataTransfer?.files||$('files').files)]
+    $('drop').classList.remove('over')
+    $('files').value=''
+    if(!list.length||list.length>3)throw Error('Choose one to three documents.')
+    $('choose').disabled=true
+    try{
+      const records=[]
+      for(const f of list)records.push({id:crypto.randomUUID(),name:f.name,pages:await extract(f),pdf:/\.pdf$/i.test(f.name)?f:null})
+      await add(records)
+    }finally{$('choose').disabled=false}
+  })
+  $('choose').onclick=()=>$('files').click()
+  $('files').onchange=files
+  $('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('over')}
+  $('drop').ondragleave=()=>$('drop').classList.remove('over')
+  $('drop').ondrop=files
+  $('notes').onsubmit=guard(()=>add([{id:crypto.randomUUID(),name:$('name').value.trim(),pages:[$('text').value]}]))
+}
+function save(name,text){
+  const a=el('a')
+  a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}))
+  a.download=name
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+function library(){
+  function draw(){
+    $('items').replaceChildren()
+    for(const d of docs.filter(d=>d.name.toLowerCase().includes($('filter').value.toLowerCase()))){
+      const row=el('div'),label=el('label'),box=el('input')
+      box.type='checkbox'
+      box.checked=picked.has(d.id)
+      box.onchange=()=>{if(box.checked)picked.add(d.id);else picked.delete(d.id)}
+      label.append(box,' '+d.name,el('span',d.pages.length+' pages · '+d.pages.join('').length+' characters'))
+      row.className='book'
+      row.append(label,button('Read',()=>openDocs([d])),button('Remove',async()=>{
+        if(!confirm('Remove this source and its conversations?'))return
+        docs=docs.filter(x=>x.id!==d.id)
+        turns=turns.filter(x=>!x.ids.includes(d.id))
+        picked.delete(d.id)
+        await shelf(true);draw()
+      }))
+      $('items').append(row)
+    }
+    if(!$('items').childElementCount)$('items').append(el('p',docs.length?'No titles match.':'Your library is empty. Use Import to add a source.'))
+  }
+  draw()
+  $('filter').oninput=draw
+  $('open').onclick=guard(()=>openDocs(docs.filter(d=>picked.has(d.id))))
+  $('backup').onclick=()=>save('atlas-library.json',JSON.stringify({docs:docs.map(({id,name,pages})=>({id,name,pages})),turns}))
+  $('recover').onclick=()=>$('restore').click()
+  $('restore').onchange=guard(async()=>{
+    const file=$('restore').files[0]
+    if(!file||file.size>32*1024*1024)throw Error('Choose an ATLAS copy up to 32 MB.')
+    const copy=JSON.parse(await file.text())
+    checkDocs(copy.docs)
+    copy.docs=copy.docs.map(({id,name,pages})=>({id,name,pages}))
+    if(!Array.isArray(copy.turns)||copy.turns.length>120)throw Error('Invalid history.')
+    for(const t of copy.turns){
+      if(!Array.isArray(t.ids)||!t.ids.length||t.ids.length>3||!t.ids.every(id=>copy.docs.some(d=>d.id===id))||
+        typeof t.q!=='string'||typeof t.a!=='string'||t.q.length>500||t.a.length>8000||
+        !Array.isArray(t.hits)||!t.hits.length||t.hits.length>6||!t.hits.every(h=>t.ids.includes(h.id)&&Number.isInteger(h.page)&&
+        typeof h.text==='string'&&h.text.length<=1000&&copy.docs.find(d=>d.id===h.id).pages[h.page-1]?.includes(h.text)))throw Error('Invalid conversation.')
+    }
+    if(confirm('Replace the current library with this copy?')){docs=copy.docs;turns=copy.turns;await shelf(true);location.reload()}
+  })
+  $('erase').onclick=guard(async()=>{if(confirm('Erase all local sources and conversations?')){docs=[];turns=[];await shelf(true);location.reload()}})
+}
+function context(doc,page=1,match=''){
+  $('label').textContent=doc.name
+  $('page').replaceChildren()
+  let focus
+  doc.pages.forEach((text,n)=>{
+    const h=el('small','Page '+(n+1)),p=el('p',text||'No text layer')
+    if(n+1===page){
+      focus=h
+      const i=text.indexOf(match)
+      if(match&&i>=0)p.replaceChildren(text.slice(0,i),el('mark',match),text.slice(i+match.length))
+    }
+    $('page').append(h,p)
+  })
+  $('preview').replaceChildren()
+  $('source').showModal()
+  if(doc.pdf instanceof Blob){
+    renderPage(doc.pdf,page,match).catch(()=>{$('preview').textContent='Preview unavailable. Showing extracted text.'})
+  }
+
+  const matchTarget=$('page').querySelector('mark')||focus
+  matchTarget.scrollIntoView({block:'center'})
+}
+const docOf=id=>selected.find(d=>d.id===id)
+const current=()=>turns.filter(t=>t.ids.join()===selected.map(d=>d.id).join())
+
+async function renderPage(file,n,match){
+  const target=el('div')
+  $('preview').append(target)
+  const pdfjs=await import('/pdf.mjs')
+  pdfjs.GlobalWorkerOptions.workerSrc='/pdf.worker.mjs'
+  const task=pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,
+    enableXfa:false,cMapUrl:'/cmaps/',cMapPacked:true,standardFontDataUrl:'/standard_fonts/',wasmUrl:'/wasm/',maxImageSize:4000000})
+  const timer=setTimeout(()=>task.destroy(),30000)
+  try{
+    const pdf=await task.promise,page=await pdf.getPage(n)
+    const base=page.getViewport({scale:1})
+    const view=page.getViewport({scale:Math.min(2.5,1800/Math.max(base.width,base.height))})
+    const canvas=el('canvas'),ctx=canvas.getContext('2d')
+    canvas.width=Math.ceil(view.width);canvas.height=Math.ceil(view.height)
+    canvas.setAttribute('aria-label','Original PDF page '+n)
+    const {items}=await page.getTextContent()
+    await page.render({canvasContext:ctx,viewport:view}).promise
+    let text=''
+    const spans=[]
+    for(const item of items){
+      const s=item.str?.replace(/\s+/g,' ').trim()
+      if(!s)continue
+      if(text)text+=' '
+      spans.push({item,start:text.length,s})
+      text+=s
+    }
+    const start=match?text.indexOf(match):-1
+    let first
+    ctx.globalCompositeOperation='multiply'
+    ctx.fillStyle='#ffe28c'
+    if(start>=0)for(const {item,start:i,s} of spans){
+      const left=Math.max(0,start-i),right=Math.min(s.length,start+match.length-i)
+      if(right<=left)continue
+      const [a,b,,,x,y]=pdfjs.Util.transform(view.transform,item.transform)
+      const h=Math.hypot(a,b),w=item.width*view.scale
+      ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(b,a))
+      ctx.font=h+'px serif'
+      const width=ctx.measureText(s).width||1
+      const edge=k=>ctx.measureText(s.slice(0,k)).width*w/width
+      ctx.fillRect(edge(left),-h,edge(right)-edge(left),1.26*h)
+      ctx.restore()
+      first??=y
+    }
+    if(!target.isConnected||!$('source').open)return
+    target.append(el('small','Original · Page '+n),canvas)
+    $('source').scrollTop=first==null?0:Math.max(0,canvas.offsetTop+first*canvas.clientHeight/canvas.height-$('source').clientHeight*.45)
+  }finally{clearTimeout(timer);await task.destroy()}
+}
+function card(t){
+  const a=el('article')
+  a.append(el('h3',t.q))
+  if(t.kind==='quote'||t.kind==='fallback'){
+    a.append(el('small',t.kind==='quote'?'Exact from the book':'No verified AI answer · closest passage'),el('p',t.hits[0].text))
+  }else a.append(el('p',t.a))
+  t.hits.forEach((h,i)=>{
+    if(t.a.includes('['+(i+1)+']')){
+      const d=docOf(h.id)
+      a.append(button('['+(i+1)+'] '+d.name+' · p. '+h.page,()=>context(d,h.page,h.text)))
+    }
+  })
+  return a
+}
+function historyList(){
+  $('history').replaceChildren(...current().map(card))
+  $('welcome').hidden=!!current().length
+  bottom()
+}
+function bottom(){$('thread').scrollTop=$('thread').scrollHeight}
+function mode(exact){
+  $('exact').setAttribute('aria-pressed',String(exact))
+  $('notice').textContent=exact?'Local matches only. Quotes preserve extracted wording.':
+    'Send shares your question, matching text and recent chat with Cloudflare AI. Short files may be shared in full.'
+}
+async function send(){
+  if(controller)return
+  status('')
+  const input=$('question').value.trim()
+  const tag=/^#exact(?:\s+from the book)?\b/i
+  const q=input.replace(tag,'').trim()
+  if(!q)throw Error('Enter a question first.')
+  const exact=$('exact').getAttribute('aria-pressed')==='true'||tag.test(input)
+  const recent=current().slice(-2)
+  const prior=recent.map(t=>t.q).join(' ')
+  const previous=recent.filter(t=>!t.kind||t.kind==='answer').map(t=>t.q+' '+t.a.replace(/\[\d+\]/g,'')).join('\n').slice(-950)
+  let hits=rank(selected,q,prior)
+  if(!hits.length&&!exact)hits=rank(selected,'overview')
+  if(!hits.length)throw Error('No matching text. Try words from the document.')
+  const controls=document.querySelectorAll('#compose button:not(#stop),#question,#rail button,#more')
+  controls.forEach(b=>b.disabled=true)
+  $('welcome').hidden=true
+  const draft=el('article')
+  draft.append(el('h3',q),el('p','Reading…'))
+  $('results').replaceChildren(draft);bottom()
+  controller=new AbortController()
+  const timer=setTimeout(()=>controller.abort(),55000)
+  try{
+    let answer='',kind='answer',rawUnsupported=false
+    if(!exact){
+      $('stop').hidden=false
+      const response=await fetch('/api/ask',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({question:q,previous,passages:hits.map(h=>h.text),consent:true})})
+      const raw=await streamAnswer(response,()=>{})
+      rawUnsupported=raw.includes('UNKNOWN')
+      answer=grounded(raw,hits)
+    }
+    if(!answer){
+      const best=hits[0]
+      if(!exact&&(rawUnsupported||!rank(selected,q).length))throw Error('No supported answer. Try naming the topic or use Exact from the book.')
+      hits=[excerpt(best,q,prior)]
+      answer=hits[0].text+' [1]'
+      kind=exact?'quote':'fallback'
+    }else{
+      hits=hits.map((h,i)=>excerpt(h,answer.split(/\n/).filter(line=>line.includes('['+(i+1)+']')).join(' '),q))
+    }
+    const before=turns
+    turns=[...turns,{ids:selected.map(d=>d.id),q,a:answer,hits,kind}]
+    if(current().length>30)turns.splice(turns.indexOf(current()[0]),1)
+    turns=turns.slice(-120)
+    try{await shelf(true)}catch(err){turns=before;throw err}
+    $('question').value=''
+    historyList()
+  }catch(e){
+    status(e.name==='AbortError'?'Request stopped.':e.message)
+  }finally{
+    clearTimeout(timer)
+    controls.forEach(b=>b.disabled=false)
+    controller=null
+    $('stop').hidden=true
+    $('results').replaceChildren()
+    $('welcome').hidden=!!current().length
+    $('question').focus();bottom()
+  }
+}
+function reader(){
+  selected=docs.filter(d=>JSON.parse(sessionStorage.getItem('atlasSelection')||'[]').includes(d.id)).slice(0,3)
+  if(!selected.length)selected=docs.slice(0,1)
+  if(!selected.length){location.replace('/');return}
+  for(const d of selected){
+    const chip=el('span'),open=button(d.name,()=>context(d)),remove=button('×',()=>{
+      const rest=selected.filter(item=>item!==d)
+      if(rest.length)openDocs(rest)
+      else{sessionStorage.removeItem('atlasSelection');location.assign('/')}
+    })
+    open.title=d.name
+    remove.setAttribute('aria-label','Detach '+d.name)
+    remove.title='Detach from chat. Delete in Library.'
+    chip.append(open,remove);$('books').append(chip)
+    if(d.pages.some(s=>!s))status('Some pages lack readable text. Use OCR before asking about them.')
+  }
+  $('add').hidden=selected.length>=3
+  $('add').onclick=()=>$('more').click()
+  $('more').onchange=guard(async()=>{
+    const files=[...$('more').files]
+    $('more').value=''
+    if(!files.length)return
+    if(files.length+selected.length>3)throw Error('Attach up to three files.')
+    $('add').disabled=$('ask').disabled=true
+    try{
+      const list=[...selected],fresh=[]
+      for(const f of files){
+        const pages=await extract(f)
+        let d=[...docs,...fresh].find(x=>x.pages.join('\n')===pages.join('\n'))
+        if(!d){
+          d={id:crypto.randomUUID(),name:f.name,pages,pdf:/\.pdf$/i.test(f.name)?f:null}
+          fresh.push(d)
+        }
+        if(!list.includes(d))list.push(d)
+      }
+      checkDocs([...fresh,...docs])
+      if(fresh.length){
+        docs.unshift(...fresh)
+        try{await shelf(true)}catch(e){docs.splice(0,fresh.length);throw e}
+      }
+      openDocs(list)
+    }finally{$('add').disabled=$('ask').disabled=false}
+  })
+  historyList();mode(false)
+  $('compose').onsubmit=guard(send)
+  $('stop').onclick=()=>controller?.abort()
+  $('question').onkeydown=e=>{
+    if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!$('ask').disabled)$('compose').requestSubmit()}
+  }
+  $('question').oninput=()=>status('')
+  $('exact').onclick=()=>{status('');mode($('exact').getAttribute('aria-pressed')!=='true')}
+  $('summary').onclick=()=>{$('question').value='Summarize the main points of these excerpts.';mode(false);$('question').focus()}
+  document.addEventListener('click',e=>{if(!e.target.closest('summary'))document.querySelector('details').open=false})
+  $('export').onclick=()=>save('atlas-notes.txt',current().map(t=>[t.q,t.a,...t.hits.map((h,i)=>'['+(i+1)+'] '+docOf(h.id).name+' p. '+h.page+' — '+h.text)].join('\n')).join('\n\n'))
+  $('clear').onclick=guard(async()=>{
+    if(confirm('Clear the conversation for this selection?')){
+      const remove=current()
+      turns=turns.filter(t=>!remove.includes(t))
+      await shelf(true);historyList()
+    }
+  })
+}
+guard(async()=>{
+  $(route).hidden=false
+  document.querySelectorAll('header a').forEach(a=>{if(a.pathname===location.pathname)a.setAttribute('aria-current','page')})
+  if(route==='privacy')return
+  db=await database()
+  await shelf()
+  ;({import:imports,library,read:reader})[route]()
+})()
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
