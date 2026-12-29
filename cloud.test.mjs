@@ -117,3 +117,11 @@ test('topic summaries stay focused and source fallback preserves sentences',()=>
   assert.equal(studyExtract(hits,'What is a compiler?').length,3)
   assert.equal(reference(hits[0],line+' It checks syntax. [1]',1,'What is a compiler?').text,line)
 })
+test('skip a heading phrased as the exact user question',()=>{
+  const q='What is a compiler?'
+  const line='A compiler is a program that translates source code.'
+  const hit={text:q+'\n\n'+line+' It can report errors.'}
+  assert.equal(excerpt(hit,q).text,line)
+  assert.equal(studyExtract([hit],q)[0].text,line)
+  assert.equal(reference(hit,line+' [1]',1,q).text,line)
+})

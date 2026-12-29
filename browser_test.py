@@ -179,7 +179,7 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),l
     study=Path(tmp)/'Compiler.pdf'
     c=Canvas(str(study))
     c.setFont('Helvetica-Bold',24)
-    c.drawString(48,700,'Translation')
+    c.drawString(48,700,'What is a compiler?')
     c.setFont('Helvetica',14)
     definition='A compiler translates source code into machine code.'
     c.drawString(48,640,definition)
@@ -223,6 +223,9 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),l
     p.click('#ask')
     p.wait_for_selector('#history article:nth-child(3) button')
     assert len(responses)==2
+    p.locator('#history article:nth-child(3) button').click()
+    p.wait_for_selector('#preview canvas')
+    assert p.inner_text('mark')==definition
     b.close()
     server.shutdown()
     print('Browser checks passed with an intercepted stream.')
