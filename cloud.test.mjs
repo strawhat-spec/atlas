@@ -87,3 +87,41 @@ test('resume indexes gaps after prioritizing the end',()=>{
   assert.equal(nextPage(done,10000,5000),5000)
   assert.equal(nextPage(done,2,1),0)
 })
+import {supported,reference,studyExtract,overviewQuery} from './retrieval.mjs'
+test('summary is an allowlisted study mode with a dedicated prompt',async()=>{
+  assert.equal((await ask({...data,mode:'override'})).status,400)
+  let settings
+  const AI={run:async(_,s)=>{settings=s;return new ReadableStream({start(c){c.close()}})}}
+  assert.equal((await ask({...data,mode:'summary'},base,{AI})).status,200)
+  assert.match(settings.messages[0].content,/four to six/)
+  assert.equal(JSON.parse(settings.messages[1].content).mode,'summary')
+})
+test('new answer terms win over a shared location and subject',()=>{
+  const sentence='They must bring binoculars and a field journal.'
+  const hit={text:'Cedar station\n\nThe final survey team meets at the Violet Bridge. '+sentence}
+  const q='What must the final survey team bring to the Violet Bridge?'
+  assert.equal(reference(hit,'The final survey team must bring binoculars and a field journal to the Violet Bridge. [1]',1,q).text,sentence)
+  assert.equal(excerpt(hit,q).text,sentence)
+  assert.equal(reference(hit,'Unrelated. [1]',1,q).text,'')
+})
+test('discard unrelated citations, unsupported quantities and out-of-range IDs',()=>{
+  const hits=[{text:'The survey team recorded 124 birds.'}]
+  assert.ok(supported('The survey team recorded 124 birds. [1]',hits))
+  for(const s of ['The survey team recorded 123 birds. [1]','Seven red foxes. [1]','The survey team recorded 124 birds. [2]','UNKNOWN'])assert.equal(supported(s,hits),'')
+})
+test('topic summaries stay focused and source fallback preserves sentences',()=>{
+  assert.ok(overviewQuery('Summarise the main points.'))
+  assert.ok(!overviewQuery('Summarise compilers'))
+  const line='A compiler translates source code into a target language.'
+  const hits=[{text:'Translation\n\n'+line+' It checks syntax. It can report errors.'}]
+  assert.equal(studyExtract(hits,'What is a compiler?').length,3)
+  assert.equal(reference(hits[0],line+' It checks syntax. [1]',1,'What is a compiler?').text,line)
+})
+test('skip a heading phrased as the exact user question',()=>{
+  const q='What is a compiler?'
+  const line='A compiler is a program that translates source code.'
+  const hit={text:q+'\n\n'+line+' It can report errors.'}
+  assert.equal(excerpt(hit,q).text,line)
+  assert.equal(studyExtract([hit],q)[0].text,line)
+  assert.equal(reference(hit,line+' [1]',1,q).text,line)
+})
