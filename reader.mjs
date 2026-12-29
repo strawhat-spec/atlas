@@ -1,6 +1,8 @@
+import {recall,chapters,search,release,semanticLine} from './research.mjs'
+let chapter=null
 import {inspect,openPDF,bindBook,readPage,pageRange,searchBook} from './long.mjs'
 import {nativeText,createOCR,scanPage} from './layout.mjs'
-import {rank,supported,reference,studyExtract,excerpt,streamAnswer,overviewQuery,words} from './retrieval.mjs'
+import {rank,supported,reference,studyExtract,excerpt,streamAnswer,overviewQuery,words} from './retrieval.mjs?v=3a2'
 const $=id=>document.getElementById(id)
 const el=(name,text='')=>Object.assign(document.createElement(name),{textContent:text})
 const status=text=>{$('status').textContent=text}
@@ -37,15 +39,32 @@ function database(){
     req.onsuccess=()=>{req.result.onversionchange=()=>req.result.close();resolve(req.result)}
   })
 }
-let revision=0
-function shelf(write=false){
+let revision=0,chatRevision=0
+function shelf(write=false,chatOnly=false){
   return new Promise((resolve,reject)=>{
-    const tx=db.transaction(write?['shelf','pages','boxes','books']:'shelf',write?'readwrite':'readonly')
+    let conflict=false
+    const tx=db.transaction(write&&!chatOnly?['shelf','pages','boxes','books']:'shelf',write?'readwrite':'readonly')
     const store=tx.objectStore('shelf'),get=store.get('library')
-    get.onsuccess=()=>{
+    // Keep chat checkpoints separate so a reply never rewrites PDF blobs.
+    const chat=store.get('chat')
+    chat.onsuccess=()=>{
       const saved=get.result||{docs:[],turns:[],revision:0}
-      if(!write){({docs,turns,revision}=saved);return}
-      if(saved.revision!==revision){tx.abort();return}
+      const checkpoint=chat.result?.base===saved.revision?chat.result:null
+      if(!write){
+        docs=saved.docs
+        turns=checkpoint?.turns??saved.turns
+        revision=saved.revision
+        chatRevision=checkpoint?.version??0
+        return
+      }
+      if(saved.revision!==revision||(checkpoint?.version??0)!==chatRevision){
+        conflict=true;tx.abort();return
+      }
+      if(chatOnly){
+        store.put({base:revision,version:chatRevision+1,turns},'chat')
+        return
+      }
+      store.delete('chat')
       for(const old of saved.docs)if(old.total&&!docs.some(d=>d.id===old.id)){
         tx.objectStore('books').delete(old.id)
         for(const table of ['pages','boxes'])tx.objectStore(table).delete(pageRange(old.id))
@@ -53,8 +72,12 @@ function shelf(write=false){
       for(const d of docs)if(d.total)tx.objectStore('books').put(d.total,d.id)
       store.put({docs,turns,revision:revision+1},'library')
     }
-    tx.oncomplete=()=>{if(write)revision++;resolve()}
-    tx.onabort=()=>reject(Error('Storage full or another tab changed your library. Reload before continuing.'))
+    tx.oncomplete=()=>{
+      if(write&&chatOnly)chatRevision++
+      else if(write){revision++;chatRevision=0}
+      resolve()
+    }
+    tx.onabort=()=>reject(Error(conflict?'Library changed in another tab. Reload before continuing.':tx.error?.name==='QuotaExceededError'?'Browser storage full. Free space before saving.':'Browser storage unavailable. Check site permissions.'))
   })
 }
 function checkDocs(list){
@@ -306,6 +329,7 @@ async function renderPage(file,n,match,boxes,pageText){
 function card(t){
   const a=el('article')
   a.append(el('h3',t.q))
+  if(t.info)a.append(el('div',t.info))
   if(t.kind==='quote'||t.kind==='fallback'){
     a.append(el('small',t.kind==='quote'?'Exact from the book':'No verified AI answer · closest passage'),el('p',t.hits[0].text))
   }else{
@@ -332,7 +356,7 @@ function mode(exact,summary=false){
   $('question').placeholder=summary?'Ask about a topic or send empty for an overview…':'Ask a question…'
   $('exact').setAttribute('aria-pressed',String(exact))
   $('notice').textContent=exact?'Local matches only. Quotes preserve extracted wording.':
-    'Send shares your question, matching text and recent chat with Cloudflare AI. Short files may be shared in full.'
+    'Send shares your question and excerpts with Cloudflare AI. Memory adds up to four short exchanges. Short files may be shared in full.'
 }
 async function send(){
   if(controller)return
@@ -343,14 +367,12 @@ async function send(){
   const q=input.replace(tag,'').trim()||(summary?'Summarise the main points.':'')
   if(!q)throw Error('Enter a question first.')
   const exact=$('exact').getAttribute('aria-pressed')==='true'||tag.test(input)
-  const recent=current().slice(-2)
-  const prior=recent.map(t=>t.q).join(' ')
-  const previous=recent.filter(t=>!t.kind||t.kind==='answer'||t.kind==='summary').map(t=>t.q+' '+t.a.replace(/\[\d+\]/g,'')).join('\n').slice(-950)
+  const scope=chapter?chapter.start+'@'+chapter.offset:''
+  const {previous,prior}=$('memory').getAttribute('aria-pressed')==='true'?recall(current(),q,scope):{previous:'',prior:''}
+  const hybrid=$('hybrid').getAttribute('aria-pressed')==='true'
   const book=selected.find(d=>d.total)
-  let hits=book?[]:rank(selected,q,prior)
-
-  if(!book&&!hits.length)throw Error('No matching text. Try words from the document.')
-  const controls=document.querySelectorAll('#compose button:not(#stop),#question,#rail button,#more')
+  let hits=[],info=''
+  const controls=document.querySelectorAll('#compose button:not(#stop),#question,#rail button,#more,#tools button')
   controls.forEach(b=>b.disabled=true)
   $('welcome').hidden=true
   const draft=el('article')
@@ -360,17 +382,23 @@ async function send(){
   let timer
   try{
     $('stop').hidden=false
-    if(book)hits=await searchBook(db,book,q,prior,controller.signal)
+    if(chapter||hybrid){
+      const result=await search(db,selected,q,prior,chapter,hybrid,controller.signal,text=>draft.lastChild.textContent=text)
+      hits=result.hits
+      info=[chapter?.title,result.label].filter(Boolean).join(' · ')
+    }else hits=book?await searchBook(db,book,q,prior,controller.signal):rank(selected,q,prior)
+    if(!hits.length)throw Error((info?info+' · ':'')+'No match. Try another term.')
+    controller.signal.throwIfAborted()
     const terms=words(q)
     const followUp=/\b(it|they|them|that|those|its|this|he|she|there|more|why|their)\b/i.test(q)
-    if(!overviewQuery(q)&&terms.length&&!followUp&&!hits.some(h=>words(h.text).some(w=>terms.includes(w))))
+    if(!hits.some(h=>h.similarity>=.26)&&!overviewQuery(q)&&terms.length&&!followUp&&!hits.some(h=>words(h.text).some(w=>terms.includes(w))))
       throw Error('No matching text. Try words from the document.')
     timer=setTimeout(()=>controller.abort(),55000)
     let answer='',kind='answer',rawUnsupported=false
     if(!exact){
       $('stop').hidden=false
       const response=await fetch('/api/ask',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({mode:summary?'summary':'answer',question:q,previous,passages:hits.map(h=>h.text),consent:true})})
+        body:JSON.stringify({mode:summary?'summary':'answer',question:q,previous:overviewQuery(q)?'':previous,passages:hits.map(h=>h.text),consent:true})})
       const raw=await streamAnswer(response,()=>{})
       rawUnsupported=raw.includes('UNKNOWN')
       answer=supported(raw,hits)
@@ -387,18 +415,19 @@ async function send(){
     if(!answer){
       const best=hits[0]
       if(!exact&&rawUnsupported)throw Error('No supported answer. Try naming the topic or use Exact from the book.')
-      hits=[excerpt(best,q,prior)]
+      hits=[(exact&&await semanticLine(best,q,controller.signal))||excerpt(best,q,prior)]
       answer=hits[0].text+' [1]'
       kind=exact?'quote':'fallback'
     }else if(kind!=='extract'){
       hits=hits.map((h,i)=>reference(h,answer,i+1,q))
       if(summary)kind='summary'
     }
-    const before=turns
-    turns=[...turns,{ids:selected.map(d=>d.id),q,a:answer,hits,kind}]
+    turns=[...turns,{ids:selected.map(d=>d.id),q,a:answer,hits,kind,scope,info}]
     if(current().length>30)turns.splice(turns.indexOf(current()[0]),1)
     turns=turns.slice(-120)
-    try{await shelf(true)}catch(err){turns=before;throw err}
+    try{await shelf(true,true)}catch(err){
+      status('Answer shown but not saved. Export this chat before leaving. '+err.message)
+    }
     $('question').value=''
     historyList()
   }catch(e){
@@ -499,6 +528,41 @@ async function reader(){
     }finally{$('add').disabled=$('ask').disabled=false}
   })
   historyList();mode(false)
+  $('chapters').hidden=selected.length!==1
+  $('chapters').onclick=guard(async()=>{
+    const root=$('sections')
+    function choose(c){
+      chapter=c
+      $('chapters').textContent=c?c.title:'Chapters'
+      $('contents').close()
+      status('')
+      mode(false,!!c)
+      $('question').focus()
+    }
+    root.replaceChildren(button('Whole document',()=>choose(null)),el('p','Reading headings…'))
+    $('contents').showModal()
+    try{
+      const sections=await chapters(db,selected[0])
+      root.lastChild.remove()
+      for(const c of sections){
+        const last=c.until===0?c.end-1:c.end
+        root.append(button(c.title+' · p. '+c.start+(last>c.start?'–'+last:''),()=>choose(c)))
+      }
+      if(!sections.length)root.append(el('p','No numbered chapter, part, unit or lesson headings found.'))
+    }catch(e){root.lastChild.textContent=e.message}
+  })
+  for(const key of ['memory','hybrid'])$(key).onclick=()=>{
+    const on=$(key).getAttribute('aria-pressed')!=='true'
+    $(key).setAttribute('aria-pressed',String(on))
+    if(key==='memory'){
+      $(key).textContent='Memory '+(on?'on':'off')
+      status('')
+    }else{
+      if(!on)release()
+      status(on?'Hybrid search uses a local model. First search downloads about 34 MB.':'')
+    }
+  }
+  window.addEventListener('pagehide',release)
   $('compose').onsubmit=guard(send)
   $('stop').onclick=()=>controller?.abort()
   $('question').onkeydown=e=>{

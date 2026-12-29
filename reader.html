@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ATLAS — Reading room</title>
-<link rel="stylesheet" href="/reader.css">
-<script type="module" src="/reader.mjs"></script>
+<link rel="stylesheet" href="/reader.css?v=3a">
+<script type="module" src="/reader.mjs?v=3a2"></script>
 </head>
 <body>
 <header><a class="brand" href="/" aria-label="Atlas home"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M1 32 18 3v29h-5V20L6 32zM22 3l17 29H22z"/></svg>ATLAS</a>
@@ -48,6 +48,14 @@
 <button type="button" class="paper" id="priority">Read first</button>
 <span>Chat searches indexed pages only. Keep this tab open or resume from Library. Enter a page to prioritize or view it.</span>
 </div>
+<div id="tools">
+<button class="paper" id="chapters">Chapters</button>
+<button id="hybrid" class="paper" aria-pressed="false" title="Local meaning and keyword search. Downloads about 34 MB on first use.">Hybrid search</button>
+<button id="memory" class="paper" aria-pressed="true">Memory on</button>
+</div>
+<dialog id="contents"><form method="dialog"><button class="paper">Close ×</button></form>
+<small>Reading scope</small><h2>Chapters</h2><p class="hint">Choose a chapter, then send a blank summary or ask a question. Check the detected page boundaries.</p>
+<div id="sections"></div></dialog>
 <div id="thread" tabindex="0" aria-label="Conversation"><h1 id="welcome">Ask about <em>your reading.</em></h1>
 <div id="history"></div><div id="results" role="status"></div></div>
 <form id="compose"><textarea id="question" rows="2" maxlength="500" aria-label="Question" placeholder="Ask a question…"></textarea>
@@ -57,7 +65,7 @@
 <p id="notice" class="hint"></p></section>
 <section id="privacy" hidden><small>04 &nbsp; / &nbsp; Privacy</small><h1>Your documents</h1>
 <h2>In this browser</h2><p>ATLAS keeps the original PDF and extracts text locally. Pages without text use English OCR on this device. Check recognized words against the original scan. Large books open individually. Progress and page text are stored locally and excluded from backups along with large-book chats. Your library and the last 30 answers per selection live in this browser profile. Anyone with access to this profile can read them. There is no account or automatic sync. Save a copy before clearing site data.</p>
-<h2>When you ask</h2><p>Summarise gives a study paragraph about your question or a sampled overview if the question is empty. Exact from the book searches extracted text on this device. When you choose Send, the question, up to six excerpts and up to two recent exchanges go to Cloudflare Workers AI for processing by Llama 3.3. For a short document the excerpts may cover the entire text. Passages are selected automatically. Do not submit confidential, personal or restricted material.</p>
+<h2>When you ask</h2><p>Hybrid search downloads MiniLM and runs locally. Its temporary vector cache clears after inactivity. Turning memory off excludes earlier exchanges from new questions. Summarise gives a study paragraph about your question or a sampled overview if the question is empty. Exact from the book searches extracted text on this device. When you choose Send, the question, up to six excerpts and up to four short exchanges chosen from the last eight AI replies in this scope when memory is on go to Cloudflare Workers AI for processing by Llama 3.3. For a short document the excerpts may cover the entire text. Passages are selected automatically. Do not submit confidential, personal or restricted material.</p>
 <h2>Removal</h2><p>Removing a source also removes its conversations from the library. Copies previously downloaded remain on your device. ATLAS has no server-side document database. Cloudflare processes requests and network information for delivery and abuse prevention.</p>
 <a href="https://developers.cloudflare.com/workers-ai/platform/data-usage/">Cloudflare data use ↗</a></section>
 </main>

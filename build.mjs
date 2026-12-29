@@ -27,3 +27,30 @@ await copyFile('node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.trainedda
 await copyFile('node_modules/tesseract.js/LICENSE.md','dist/ocr/tesseract-license.txt')
 await copyFile('node_modules/tesseract.js-core/LICENSE','dist/ocr/core-license.txt')
 await copyFile('layout.mjs','dist/layout.mjs')
+
+// Extract only model assets. Do not install optional native runtimes or run scripts.
+import {execFileSync} from 'node:child_process'
+import {mkdtemp,readFile} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {createHash} from 'node:crypto'
+const tmp=await mkdtemp(join(tmpdir(),'atlas-model-'))
+try{
+  const archive=join(tmp,'ryanstark24-sfgraph-models-1.10.0.tgz')
+  execFileSync('npm',['pack','--ignore-scripts','--prefer-offline','--silent','@ryanstark24/sfgraph-models@1.10.0'],{cwd:tmp})
+  const hash=createHash('sha256').update(await readFile(archive)).digest('hex')
+  if(hash!=='81a1b7306ded1750e31325f02349c249fca34e4a65024164dc3c07ca7fd8550b')throw Error('Unexpected MiniLM archive')
+  const model='package/data/Xenova/all-MiniLM-L6-v2/'
+  const files={
+    'minilm.onnx':model+'onnx/model_quantized.onnx',
+    'tokenizer.json':model+'tokenizer.json',
+    'model-license.txt':'package/THIRD_PARTY_LICENSES/all-MiniLM-L6-v2/LICENSE',
+    'model-notice.txt':'package/NOTICE',
+    'package-license.txt':'package/LICENSE'
+  }
+  execFileSync('tar',['-xzf',archive,'-C',tmp,...Object.values(files)])
+  for(const [name,path] of Object.entries(files))await copyFile(join(tmp,path),'dist/'+name)
+}finally{await rm(tmp,{recursive:true,force:true})}
+for(const file of ['ort.wasm.min.mjs','ort-wasm-simd-threaded.mjs','ort-wasm-simd-threaded.wasm'])
+  await copyFile('node_modules/onnxruntime-web/dist/'+file,'dist/'+file)
+for(const file of ['semantic.mjs','research.mjs','runtime-license.txt'])await copyFile(file,'dist/'+file)
