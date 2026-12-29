@@ -47,3 +47,16 @@ test('references multiple sources with page numbers and limits',()=>{
   assert.equal(rank(docs,'unrelated').length,0)
   assert.equal(rank(docs,'summary').length,3)
 })
+import {grounded,excerpt} from './retrieval.mjs'
+test('follow-up prioritizes new evidence even across files',()=>{
+  const docs=[{id:'a',pages:['The river workshop starts on 18 May in Muzaffarabad.']},
+    {id:'b',pages:['Field workshop. Participants must bring a notebook and a compass to the river workshop.']}]
+  const hits=rank(docs,'What should I bring to it?','When and where does the river workshop start?')
+  assert.equal(hits[0].id,'b')
+  const line=excerpt(hits[0],'What should I bring to it?').text
+  assert.equal(line,'Participants must bring a notebook and a compass to the river workshop.')
+  assert.equal(grounded(line,hits),line+' [1]')
+  assert.equal(grounded(line,[...hits,hits[0]]),'')
+  assert.equal(grounded('Bring a compass [1, 2]',hits),'Bring a compass [1] [2]')
+  for(const bad of ['UNKNOWN','Bring a hat instead.','Try a hat [9]'])assert.equal(grounded(bad,hits),'')
+})

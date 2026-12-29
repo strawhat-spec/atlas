@@ -29,7 +29,7 @@ export function rank(docs,question,previous=''){
     .sort((a,b)=>b.score-a.score).filter(r=>r.score>0)
   // Preserve evidence from each selected source before filling the remaining slots.
   const best=docs.map(d=>ranked.find(r=>r.c.id===d.id)).filter(Boolean)
-  return [...new Set([...best,...ranked])].slice(0,6).map(r=>r.c)
+  return [...new Set([ranked[0],...best,...ranked].filter(Boolean))].slice(0,6).map(r=>r.c)
 }
 
 export function cited(text,total){
@@ -65,4 +65,28 @@ export async function streamAnswer(response,progress){
   }finally{await reader.cancel().catch(()=>{})}
   if(!complete||!answer.trim())throw Error('Incomplete response. Try again.')
   return answer.trim()
+}
+
+// Derive references from the source text, never from a generated quotation.
+export function excerpt(hit,question,prior=''){
+  const terms=new Set(words(question)), context=new Set(words(prior))
+  const sentences=hit.text.match(/[^.!?。！？]+[.!?。！？]*/gu)||[hit.text]
+  let text='',score=0
+  for(const part of sentences){
+    const candidate=part.trim()
+    let n=0
+    for(const w of new Set(words(candidate)))n+=terms.has(w)?1:context.has(w)?.12:0
+    if(n>score){score=n;text=candidate}
+  }
+  return text?{...hit,text}:hit
+}
+export function grounded(raw,hits){
+  // Normalize grouped IDs and a citation placed on its own line.
+  const answer=raw.replace(/\[(\d+(?:,\s*\d+)+)\]/g,(_,ids)=>ids.split(/,\s*/).map(x=>'['+x+']').join(' '))
+    .replace(/\n+\s*(\[\d+\])(?=\s*$)/g,' $1').trim()
+  if(cited(answer,hits.length))return answer
+  // Repair only a literal, unique source match. Never guess a citation for a paraphrase.
+  if(answer.length<16||/[\[\]]|UNKNOWN/.test(answer))return ''
+  const matches=hits.filter(h=>h.text.includes(answer))
+  return matches.length===1?answer+' ['+(hits.indexOf(matches[0])+1)+']':''
 }
