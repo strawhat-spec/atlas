@@ -86,6 +86,16 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),l
             p.screenshot(path=os.environ['SNAPS']+'/'+name+'.png',full_page=True)
         assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
     p.goto('http://127.0.0.1:'+str(server.server_port)+'/')
+    p.evaluate("""async text=>{
+        const {answerBody}=await import('/answers.mjs')
+        const host=answerBody(text)
+        host.id='format-test'
+        document.body.append(host)
+    }""", 'Use `print` with $$x^2 + 1$$\n```python\nprint("<img src=x>")\n```')
+    p.wait_for_selector('#format-test math',state='attached')
+    assert p.locator('#format-test img').count()==0
+    assert p.locator('#format-test pre code').text_content().strip()=='print("<img src=x>")'
+    p.locator('#format-test').evaluate('e=>e.remove()')
     view('import')
     p.set_input_files('#files',pdf)
     try:
@@ -291,7 +301,25 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),l
     p.click('#history button')
     p.wait_for_selector('canvas')
     assert 'puncture' in p.inner_text('mark')
+    assert not p.is_visible('#dock')
+    p.set_viewport_size({'width':1366,'height':850})
+    p.click('#dock')
+    p.fill('#question','Draft while reading')
+    assert p.is_visible('#source.docked canvas')
+    assert 'puncture' in p.inner_text('mark')
+    assert p.locator('#question').bounding_box()['x'] < p.locator('#source').bounding_box()['x']
+    p.set_viewport_size({'width':375,'height':812})
+    p.wait_for_selector('#source:modal')
     p.keyboard.press('Escape')
+    p.click('#rail summary')
+    p.click('#findTurn')
+    p.fill('#term','zzzzmissing')
+    assert p.locator('#matches button').count()==0
+    p.fill('#term','PUNCTURE')
+    p.click('#matches button')
+    assert p.locator('#history article:focus').count()==1
+    assert p.input_value('#question')=='Draft while reading'
+    p.fill('#question','')
     p.click('#chapters')
     p.wait_for_selector('#sections button:nth-child(4)')
     print(p.inner_text('#sections'))

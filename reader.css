@@ -98,3 +98,20 @@ body:has(#read:not([hidden])) .brand svg{width:20px}
 #sections button{display:block;width:100%;text-align:left;padding:14px 10px;border-width:0 0 1px;border-radius:0}
 #history article>div{font:13px/1.6 Arial;color:var(--muted);overflow-wrap:anywhere}
 @media(max-width:500px){#tools button{font-size:12px;padding:8px 6px}#tools #chapters{flex:1}#tools #memory,#tools #hybrid{flex:none}}
+
+#matches{display:grid;gap:8px;margin-top:18px}
+#matches button{text-align:left;white-space:normal;overflow-wrap:anywhere}
+#term{width:100%}
+#history article:focus{outline:2px solid currentColor;outline-offset:-2px;padding-inline:10px}
+#dock{display:none}
+@media(min-width:1160px){
+ #dock{display:inline-block;margin-right:10px}
+ body:has(#source.docked[open]){padding-left:2vw;padding-right:49vw}
+ #source.docked[open]{position:fixed;inset:0 0 0 auto;margin:0;width:47vw;height:100dvh;max-height:100dvh;border:0;border-left:1px solid var(--line);z-index:3}
+ body:has(#source.docked[open]) #tools,body:has(#source.docked[open]) .bar{flex-wrap:wrap}
+}
+#read .answer pre{white-space:pre;overflow:auto;background:#163831;color:#f6f6ed;padding:18px;border-radius:12px;max-width:100%}
+#read .answer code{font:15px/1.6 ui-monospace,monospace}
+#read .answer p code{background:#e4ebe6;padding:2px 5px;border-radius:4px}
+#read .answer .katex{display:inline-block;max-width:100%;overflow:auto;vertical-align:middle}
+#read .answer .katex-display{display:block;overflow:auto;padding:12px}
