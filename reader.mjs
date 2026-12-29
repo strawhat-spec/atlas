@@ -2,7 +2,7 @@ import {recall,chapters,search,release,semanticLine} from './research.mjs'
 let chapter=null
 import {inspect,openPDF,bindBook,readPage,pageRange,searchBook} from './long.mjs'
 import {nativeText,createOCR,scanPage} from './layout.mjs'
-import {rank,supported,reference,studyExtract,excerpt,streamAnswer,overviewQuery,words} from './retrieval.mjs'
+import {rank,supported,reference,studyExtract,excerpt,streamAnswer,overviewQuery,words} from './retrieval.mjs?v=3a2'
 const $=id=>document.getElementById(id)
 const el=(name,text='')=>Object.assign(document.createElement(name),{textContent:text})
 const status=text=>{$('status').textContent=text}
@@ -39,15 +39,32 @@ function database(){
     req.onsuccess=()=>{req.result.onversionchange=()=>req.result.close();resolve(req.result)}
   })
 }
-let revision=0
-function shelf(write=false){
+let revision=0,chatRevision=0
+function shelf(write=false,chatOnly=false){
   return new Promise((resolve,reject)=>{
-    const tx=db.transaction(write?['shelf','pages','boxes','books']:'shelf',write?'readwrite':'readonly')
+    let conflict=false
+    const tx=db.transaction(write&&!chatOnly?['shelf','pages','boxes','books']:'shelf',write?'readwrite':'readonly')
     const store=tx.objectStore('shelf'),get=store.get('library')
-    get.onsuccess=()=>{
+    // Keep chat checkpoints separate so a reply never rewrites PDF blobs.
+    const chat=store.get('chat')
+    chat.onsuccess=()=>{
       const saved=get.result||{docs:[],turns:[],revision:0}
-      if(!write){({docs,turns,revision}=saved);return}
-      if(saved.revision!==revision){tx.abort();return}
+      const checkpoint=chat.result?.base===saved.revision?chat.result:null
+      if(!write){
+        docs=saved.docs
+        turns=checkpoint?.turns??saved.turns
+        revision=saved.revision
+        chatRevision=checkpoint?.version??0
+        return
+      }
+      if(saved.revision!==revision||(checkpoint?.version??0)!==chatRevision){
+        conflict=true;tx.abort();return
+      }
+      if(chatOnly){
+        store.put({base:revision,version:chatRevision+1,turns},'chat')
+        return
+      }
+      store.delete('chat')
       for(const old of saved.docs)if(old.total&&!docs.some(d=>d.id===old.id)){
         tx.objectStore('books').delete(old.id)
         for(const table of ['pages','boxes'])tx.objectStore(table).delete(pageRange(old.id))
@@ -55,8 +72,12 @@ function shelf(write=false){
       for(const d of docs)if(d.total)tx.objectStore('books').put(d.total,d.id)
       store.put({docs,turns,revision:revision+1},'library')
     }
-    tx.oncomplete=()=>{if(write)revision++;resolve()}
-    tx.onabort=()=>reject(Error('Storage full or another tab changed your library. Reload before continuing.'))
+    tx.oncomplete=()=>{
+      if(write&&chatOnly)chatRevision++
+      else if(write){revision++;chatRevision=0}
+      resolve()
+    }
+    tx.onabort=()=>reject(Error(conflict?'Library changed in another tab. Reload before continuing.':tx.error?.name==='QuotaExceededError'?'Browser storage full. Free space before saving.':'Browser storage unavailable. Check site permissions.'))
   })
 }
 function checkDocs(list){
@@ -401,11 +422,12 @@ async function send(){
       hits=hits.map((h,i)=>reference(h,answer,i+1,q))
       if(summary)kind='summary'
     }
-    const before=turns
     turns=[...turns,{ids:selected.map(d=>d.id),q,a:answer,hits,kind,scope,info}]
     if(current().length>30)turns.splice(turns.indexOf(current()[0]),1)
     turns=turns.slice(-120)
-    try{await shelf(true)}catch(err){turns=before;throw err}
+    try{await shelf(true,true)}catch(err){
+      status('Answer shown but not saved. Export this chat before leaving. '+err.message)
+    }
     $('question').value=''
     historyList()
   }catch(e){

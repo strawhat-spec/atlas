@@ -312,7 +312,25 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),l
     p.wait_for_selector('#history article:nth-child(4) button')
     assert packets[2]['previous']==''
     assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
-    print('PASS semantic, chapter, memory')
+    p.reload()
+    p.wait_for_selector('#history article:nth-child(4) button')
+    # Force a second-tab conflict. The stale tab must keep the answer visible
+    # without replacing the winning tab's saved chat.
+    p.evaluate('''async()=>{
+      const db=await new Promise(r=>indexedDB.open('atlas-reader').onsuccess=e=>r(e.target.result))
+      const tx=db.transaction('shelf','readwrite'),s=tx.objectStore('shelf'),get=s.get('chat')
+      get.onsuccess=()=>s.put({...get.result,version:get.result.version+1},'chat')
+      await new Promise(r=>tx.oncomplete=r)
+      db.close()
+    }''')
+    p.fill('#question','#exact compass')
+    p.click('#ask')
+    p.wait_for_selector('#history article:nth-child(5) button')
+    assert 'not saved' in p.inner_text('#status')
+    p.reload()
+    p.wait_for_selector('#history article:nth-child(4) button')
+    assert p.locator('#history article').count()==4
+    print('PASS semantic, chapter, memory, reload and write conflict')
     b.close()
     server.shutdown()
     print('Browser checks passed with an intercepted stream.')

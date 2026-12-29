@@ -141,10 +141,12 @@ export function studyExtract(hits,q){
     const focus=excerpt(hit,q).text
     const sentences=hit.text.split(/\n{2,}/).flatMap(p=>Array.from(
       new Intl.Segmenter('en',{granularity:'sentence'}).segment(p),x=>x.segment.trim()))
-      .filter(t=>t.length>=12&&/[.!?。！？]$/u.test(t))
+      .filter(t=>t.length>=12&&/[.!。！]$/u.test(t))
     const i=sentences.indexOf(focus)
     if(i<0&&!overviewQuery(q))continue
-    for(const text of sentences.slice(Math.max(i,0),Math.max(i,0)+(overviewQuery(q)?1:4))){
+    const width=overviewQuery(q)?Math.ceil(5/hits.length):4
+    const start=overviewQuery(q)?0:Math.max(0,Math.min(i,sentences.length-width))
+    for(const text of sentences.slice(start,start+width)){
       if(!result.some(h=>h.text===text))result.push({...hit,text})
       if(result.length===5)return result
     }

@@ -147,3 +147,8 @@ test('hybrid ranking uses lexical and vector scores, discards weak unrelated can
   assert.deepEqual(combine([{lex:0,page:1},{lex:.8,page:2},{lex:0,page:3}],[.6,.4,.05]).map(h=>h.page),[2,1])
   assert.ok(splitPassages('sentence. '.repeat(500)).every(s=>s.length<=940))
 })
+test('a short chapter fallback keeps context even when the match is last',()=>{
+  const hits=[{text:'A map shows the route. A compass shows north. The team stops in fog.'}]
+  assert.equal(studyExtract(hits,'Summarise the main points.').length,3)
+  assert.equal(studyExtract(hits,'What happens in fog?').length,3)
+})
