@@ -13,3 +13,17 @@ await writeFile('dist/_headers',`/*
   Referrer-Policy: no-referrer
   Cache-Control: no-cache
 `)
+
+// Self-host OCR so neither scans nor language downloads touch a third party.
+await mkdir('dist/ocr')
+for(const file of ['tesseract.esm.min.js','worker.min.js','worker.min.js.LICENSE.txt','tesseract.min.js.LICENSE.txt']){
+  await copyFile('node_modules/tesseract.js/dist/'+file,'dist/ocr/'+file)
+}
+for(const variant of ['','simd-','relaxedsimd-']){
+  const name='tesseract-core-'+variant+'lstm.wasm.js'
+  await copyFile('node_modules/tesseract.js-core/'+name,'dist/ocr/'+name)
+}
+await copyFile('node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz','dist/ocr/eng.traineddata.gz')
+await copyFile('node_modules/tesseract.js/LICENSE.md','dist/ocr/tesseract-license.txt')
+await copyFile('node_modules/tesseract.js-core/LICENSE','dist/ocr/core-license.txt')
+await copyFile('layout.mjs','dist/layout.mjs')

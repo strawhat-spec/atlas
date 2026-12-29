@@ -1,3 +1,4 @@
+import {nativeText,createOCR,scanPage} from './layout.mjs'
 import {rank,grounded,excerpt,streamAnswer} from './retrieval.mjs'
 const $=id=>document.getElementById(id)
 const el=(name,text='')=>Object.assign(document.createElement(name),{textContent:text})
@@ -49,7 +50,7 @@ function checkDocs(list){
   }
   if(new Set(list.map(x=>x.id)).size!==list.length)throw Error('Duplicate source identifiers.')
 }
-async function extract(file){
+async function extract(file,scans={}){
   if(file.size>max)throw Error('Choose a file up to 5 MB.')
   if(/\.txt$/i.test(file.name))return [await file.text()]
   if(!/\.pdf$/i.test(file.name))throw Error('Choose a PDF or TXT file.')
@@ -58,26 +59,39 @@ async function extract(file){
   const task=pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,
     enableXfa:false,disableFontFace:true,useSystemFonts:false,cMapUrl:'/cmaps/',cMapPacked:true,
     standardFontDataUrl:'/standard_fonts/',wasmUrl:'/wasm/',maxImageSize:4000000})
-  const timeout=window.setTimeout(()=>task.destroy(),30000)
+  let worker,expiry
+  const deadline=new Promise((_,reject)=>{expiry=setTimeout(()=>{
+    task.destroy()
+    reject(Error('Import timed out. Try fewer pages.'))
+  },180000)})
+  const limit=action=>Promise.race([action,deadline])
   try{
-    const pdf=await task.promise
+    const pdf=await limit(task.promise)
     if(pdf.numPages>80)throw Error('Choose up to 80 pages.')
     const pages=[]
     for(let i=1;i<=pdf.numPages;i++){
       status('Reading page '+i+' of '+pdf.numPages+'…')
-      const page=await pdf.getPage(i)
-      const content=await page.getTextContent()
-      const text=content.items.map(item=>item.str||'').join(' ').replace(/\s+/g,' ').trim()
+      const page=await limit(pdf.getPage(i))
+      const content=await limit(page.getTextContent())
+      let text=nativeText(content.items)
+      if(!text){
+        if(Object.keys(scans).length>=10)throw Error('Split scans into files of up to 10 scanned pages.')
+        status('Reading scan '+i+' of '+pdf.numPages+' · English OCR on this device…')
+        worker??=await limit(createOCR())
+        const result=await limit(scanPage(page,worker))
+        scans[i]=result.boxes
+        text=result.text
+      }
       pages.push(text)
       page.cleanup()
       if(pages.join('').length>250000)throw Error('Split the document into shorter parts.')
     }
-    if(!pages.some(Boolean))throw Error('Image-only PDF. Run OCR first or use the offline ATLAS edition.')
+    if(!pages.some(Boolean))throw Error('No readable text. Try a clearer upright English scan.')
     return pages
   }catch(e){
     if(e.name==='PasswordException')throw Error('Choose an unlocked PDF.')
     throw e
-  }finally{clearTimeout(timeout);await task.destroy()}
+  }finally{clearTimeout(expiry);await worker?.terminate();await task.destroy()}
 }
 async function add(list){
   checkDocs([...docs,...list])
@@ -106,7 +120,10 @@ function imports(){
     $('choose').disabled=true
     try{
       const records=[]
-      for(const f of list)records.push({id:crypto.randomUUID(),name:f.name,pages:await extract(f),pdf:/\.pdf$/i.test(f.name)?f:null})
+      for(const f of list){
+        const scans={}
+        records.push({id:crypto.randomUUID(),name:f.name,pages:await extract(f,scans),scans,pdf:/\.pdf$/i.test(f.name)?f:null})
+      }
       await add(records)
     }finally{$('choose').disabled=false}
   })
@@ -183,7 +200,7 @@ function context(doc,page=1,match=''){
   $('preview').replaceChildren()
   $('source').showModal()
   if(doc.pdf instanceof Blob){
-    renderPage(doc.pdf,page,match).catch(()=>{$('preview').textContent='Preview unavailable. Showing extracted text.'})
+    renderPage(doc.pdf,page,match,doc.scans?.[page],doc.pages[page-1]).catch(()=>{$('preview').textContent='Preview unavailable. Showing extracted text.'})
   }
 
   const matchTarget=$('page').querySelector('mark')||focus
@@ -192,7 +209,7 @@ function context(doc,page=1,match=''){
 const docOf=id=>selected.find(d=>d.id===id)
 const current=()=>turns.filter(t=>t.ids.join()===selected.map(d=>d.id).join())
 
-async function renderPage(file,n,match){
+async function renderPage(file,n,match,boxes,pageText){
   const target=el('div')
   $('preview').append(target)
   const pdfjs=await import('/pdf.mjs')
@@ -218,11 +235,18 @@ async function renderPage(file,n,match){
       spans.push({item,start:text.length,s})
       text+=s
     }
-    const start=match?text.indexOf(match):-1
+    if(!boxes)match=match.replace(/\s+/g,' ')
+    const start=match?(boxes?pageText:text).indexOf(match):-1
     let first
     ctx.globalCompositeOperation='multiply'
     ctx.fillStyle='#ffe28c'
-    if(start>=0)for(const {item,start:i,s} of spans){
+    if(boxes&&start>=0)for(const box of boxes){
+      if(box.start>=start+match.length||box.start+box.len<=start)continue
+      const y=box.y*canvas.height
+      ctx.fillRect(box.x*canvas.width-2,y-3,box.w*canvas.width+4,box.h*canvas.height+6)
+      first??=y
+    }
+    if(!boxes&&start>=0)for(const {item,start:i,s} of spans){
       const left=Math.max(0,start-i),right=Math.min(s.length,start+match.length-i)
       if(right<=left)continue
       const [a,b,,,x,y]=pdfjs.Util.transform(view.transform,item.transform)
@@ -325,21 +349,57 @@ async function send(){
     $('question').focus();bottom()
   }
 }
-function reader(){
+async function reader(){
   selected=docs.filter(d=>JSON.parse(sessionStorage.getItem('atlasSelection')||'[]').includes(d.id)).slice(0,3)
   if(!selected.length)selected=docs.slice(0,1)
   if(!selected.length){location.replace('/');return}
+  // Upgrade pre-layout PDFs once without invalidating old page references.
+  for(const d of selected){
+    if(!(d.pdf instanceof Blob)||d.scans)continue
+    const scans={}
+    try{
+      const pages=await extract(d.pdf,scans)
+      if(pages.every((s,i)=>s.replace(/\s+/g,' ')===d.pages[i]||!d.pages[i])){
+        for(const turn of turns)for(const h of turn.hits){
+          if(h.id!==d.id)continue
+          const text=pages[h.page-1]
+          const flat=text.replace(/\n\n/g,' ')
+          const offset=flat.indexOf(h.text)
+          if(offset<0)continue
+          const parts=text.split('\n\n')
+          let pos=0
+          const original=parts.map(part=>{
+            const left=Math.max(0,offset-pos),right=Math.min(part.length,offset+h.text.length-pos)
+            pos+=part.length+1
+            return right>left?part.slice(left,right):''
+          }).filter(Boolean).join('\n\n')
+          if(original&&text.includes(original)){
+            if(turn.kind==='quote'||turn.kind==='fallback'){
+              h.text=excerpt({...h,text:original},turn.q).text
+              turn.a=h.text+' [1]'
+            }else h.text=original.slice(0,1000)
+          }
+        }
+        d.pages=pages
+        d.scans=scans
+      }
+      status('')
+    }catch{status('Using saved text. Reimport for updated page layout.')}
+  }
   for(const d of selected){
     const chip=el('span'),open=button(d.name,()=>context(d)),remove=button('×',()=>{
       const rest=selected.filter(item=>item!==d)
       if(rest.length)openDocs(rest)
       else{sessionStorage.removeItem('atlasSelection');location.assign('/')}
     })
-    open.title=d.name
+    if(Object.keys(d.scans||{}).length){
+      open.textContent+=' · OCR'
+      open.title='Recognized text may contain errors. Verify against the scan.'
+    }else open.title=d.name
     remove.setAttribute('aria-label','Detach '+d.name)
     remove.title='Detach from chat. Delete in Library.'
     chip.append(open,remove);$('books').append(chip)
-    if(d.pages.some(s=>!s))status('Some pages lack readable text. Use OCR before asking about them.')
+    if(d.pages.some(s=>!s))status('Some pages have no readable text. Check the original PDF.')
   }
   $('add').hidden=selected.length>=3
   $('add').onclick=()=>$('more').click()
@@ -352,10 +412,10 @@ function reader(){
     try{
       const list=[...selected],fresh=[]
       for(const f of files){
-        const pages=await extract(f)
+        const scans={},pages=await extract(f,scans)
         let d=[...docs,...fresh].find(x=>x.pages.join('\n')===pages.join('\n'))
         if(!d){
-          d={id:crypto.randomUUID(),name:f.name,pages,pdf:/\.pdf$/i.test(f.name)?f:null}
+          d={id:crypto.randomUUID(),name:f.name,pages,scans,pdf:/\.pdf$/i.test(f.name)?f:null}
           fresh.push(d)
         }
         if(!list.includes(d))list.push(d)
@@ -393,6 +453,6 @@ guard(async()=>{
   if(route==='privacy')return
   db=await database()
   await shelf()
-  ;({import:imports,library,read:reader})[route]()
+  await ({import:imports,library,read:reader})[route]()
 })()
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})

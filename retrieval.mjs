@@ -70,8 +70,11 @@ export async function streamAnswer(response,progress){
 // Derive references from the source text, never from a generated quotation.
 export function excerpt(hit,question,prior=''){
   const terms=new Set(words(question)), context=new Set(words(prior))
-  const sentences=hit.text.match(/[^.!?。！？]+[.!?。！？]*/gu)||[hit.text]
-  let text='',score=0
+  const pieces=hit.text.split(/\n{2,}/).map(s=>s.trim()).filter(Boolean)
+  const body=pieces.filter(s=>/[.!?。！？]/u.test(s))
+  const sentences=(body.length?body:pieces).flatMap(s=>Array.from(
+    new Intl.Segmenter('en',{granularity:'sentence'}).segment(s),part=>part.segment))
+  let text='',score=-1
   for(const part of sentences){
     const candidate=part.trim()
     let n=0
