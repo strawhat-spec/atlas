@@ -291,7 +291,25 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),l
     p.click('#history button')
     p.wait_for_selector('canvas')
     assert 'puncture' in p.inner_text('mark')
+    assert not p.is_visible('#dock')
+    p.set_viewport_size({'width':1366,'height':850})
+    p.click('#dock')
+    p.fill('#question','Draft while reading')
+    assert p.is_visible('#source.docked canvas')
+    assert 'puncture' in p.inner_text('mark')
+    assert p.locator('#question').bounding_box()['x'] < p.locator('#source').bounding_box()['x']
+    p.set_viewport_size({'width':375,'height':812})
+    p.wait_for_selector('#source:modal')
     p.keyboard.press('Escape')
+    p.click('#rail summary')
+    p.click('#findTurn')
+    p.fill('#term','zzzzmissing')
+    assert p.locator('#matches button').count()==0
+    p.fill('#term','PUNCTURE')
+    p.click('#matches button')
+    assert p.locator('#history article:focus').count()==1
+    assert p.input_value('#question')=='Draft while reading'
+    p.fill('#question','')
     p.click('#chapters')
     p.wait_for_selector('#sections button:nth-child(4)')
     print(p.inner_text('#sections'))

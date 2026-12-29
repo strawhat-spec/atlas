@@ -39,7 +39,7 @@
 <div id="rail"><div id="books"></div><button id="add" class="plain">＋ Add PDF</button>
 <input type="file" id="more" accept=".pdf,.txt" multiple hidden>
 <details><summary aria-label="Chat options">•••</summary><div>
-<a href="/library">Library</a><button id="export">Export chat</button><button id="clear">Clear chat</button><a href="/privacy">Privacy</a>
+<a href="/library">Library</a><button id="findTurn">Find in chat</button><button id="export">Export chat</button><button id="clear">Clear chat</button><a href="/privacy">Privacy</a>
 </div></details></div>
 <div id="indexer" hidden>
 <div><span id="indexLabel"></span><progress id="meter" aria-label="Indexed pages"></progress></div>
@@ -70,5 +70,10 @@
 <a href="https://developers.cloudflare.com/workers-ai/platform/data-usage/">Cloudflare data use ↗</a></section>
 </main>
 <footer><span>ATLAS &nbsp; / &nbsp; Muhammad Taimoor</span><a href="https://github.com/strawhat-spec/atlas">Source on GitHub ↗</a></footer>
-<dialog id="source"><form method="dialog"><button class="paper">Close ×</button></form><h2 id="label"></h2><div id="preview"></div><div id="page"></div></dialog>
+<dialog id="turns" aria-label="Find in chat">
+<form method="dialog"><button class="paper">Close ×</button></form>
+<h2>Find in chat</h2>
+<input id="term" type="search" aria-label="Search questions and answers" placeholder="Search questions and answers">
+<div id="matches"></div></dialog>
+<dialog id="source" aria-labelledby="label"><form method="dialog"><button type="button" class="paper" id="dock">Split view</button><button class="paper">Close ×</button></form><h2 id="label"></h2><div id="preview"></div><div id="page"></div></dialog>
 </body></html>

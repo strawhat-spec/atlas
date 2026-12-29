@@ -98,3 +98,15 @@ body:has(#read:not([hidden])) .brand svg{width:20px}
 #sections button{display:block;width:100%;text-align:left;padding:14px 10px;border-width:0 0 1px;border-radius:0}
 #history article>div{font:13px/1.6 Arial;color:var(--muted);overflow-wrap:anywhere}
 @media(max-width:500px){#tools button{font-size:12px;padding:8px 6px}#tools #chapters{flex:1}#tools #memory,#tools #hybrid{flex:none}}
+
+#matches{display:grid;gap:8px;margin-top:18px}
+#matches button{text-align:left;white-space:normal;overflow-wrap:anywhere}
+#term{width:100%}
+#history article:focus{outline:2px solid currentColor;outline-offset:-2px;padding-inline:10px}
+#dock{display:none}
+@media(min-width:1160px){
+ #dock{display:inline-block;margin-right:10px}
+ body:has(#source.docked[open]){padding-left:2vw;padding-right:49vw}
+ #source.docked[open]{position:fixed;inset:0 0 0 auto;margin:0;width:47vw;height:100dvh;max-height:100dvh;border:0;border-left:1px solid var(--line);z-index:3}
+ body:has(#source.docked[open]) #tools,body:has(#source.docked[open]) .bar{flex-wrap:wrap}
+}

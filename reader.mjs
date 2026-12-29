@@ -239,6 +239,30 @@ function library(){
   })
   $('erase').onclick=guard(async()=>{if(confirm('Erase all local sources and conversations?')){docs=[];turns=[];await shelf(true);location.reload()}})
 }
+const viewer=$('source')
+const wide=matchMedia('(min-width: 1160px)')
+function dockReader(docked){
+  viewer.close()
+  viewer.classList.toggle('docked',docked)
+  $('dock').textContent=docked?'Expand':'Split view'
+  if(docked)viewer.show()
+  else viewer.showModal()
+  $('dock').focus({preventScroll:true})
+}
+$('dock').onclick=()=>dockReader(!viewer.classList.contains('docked'))
+wide.onchange=()=>{
+  if(!wide.matches&&viewer.open&&viewer.classList.contains('docked'))dockReader(false)
+}
+document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&viewer.open&&viewer.classList.contains('docked')&&!document.querySelector('dialog:modal'))viewer.close()
+})
+viewer.onclose=()=>{
+  if(viewer.open)return
+  viewer.classList.remove('docked')
+  $('dock').textContent='Split view'
+  $('preview').replaceChildren()
+  $('page').replaceChildren()
+}
 async function context(doc,page=1,match=''){
   if(doc.total){
     const {page:record,boxes}=await readPage(db,doc.id,page)
@@ -260,14 +284,13 @@ async function context(doc,page=1,match=''){
     $('page').append(h,p)
   })
   $('preview').replaceChildren()
-  $('source').onclose=()=>{$('preview').replaceChildren();$('page').replaceChildren()}
-  $('source').showModal()
+  if(!viewer.open)viewer.showModal()
   if(doc.pdf instanceof Blob){
     renderPage(doc.pdf,page,match,doc.scans?.[page],doc.pages[page-1]).catch(()=>{$('preview').textContent='Preview unavailable. Showing extracted text.'})
   }
 
   const matchTarget=$('page').querySelector('mark')||focus
-  matchTarget.scrollIntoView({block:'center'})
+  if(matchTarget)viewer.scrollTop=Math.max(0,matchTarget.offsetTop-viewer.clientHeight/2)
 }
 const docOf=id=>selected.find(d=>d.id===id)
 const current=()=>turns.filter(t=>t.ids.join()===selected.map(d=>d.id).join())
@@ -345,7 +368,33 @@ function card(t){
   })
   return a
 }
+function searchTurns(){
+  const query=$('term').value.trim().toLocaleLowerCase()
+  const results=$('matches')
+  results.replaceChildren()
+  current().forEach((turn,index)=>{
+    if(![turn.q,turn.a].some(value=>String(value).toLocaleLowerCase().includes(query)))return
+    results.prepend(button((index+1)+' · '+turn.q,()=>{
+      $('turns').close()
+      const article=$('history').children[index]
+      if(!article)return
+      article.tabIndex=-1
+      article.focus({preventScroll:true})
+      article.scrollIntoView({block:'start'})
+    }))
+  })
+  if(!results.childElementCount)results.textContent='No matching questions or answers.'
+}
+$('findTurn').onclick=()=>{
+  $('findTurn').closest('details').open=false
+  $('term').value=''
+  searchTurns()
+  $('turns').showModal()
+  $('term').focus()
+}
+$('term').oninput=searchTurns
 function historyList(){
+  if($('turns').open)searchTurns()
   $('history').replaceChildren(...current().map(card))
   $('welcome').hidden=!!current().length
   bottom()
