@@ -10,6 +10,12 @@ Use Node 24 with npm. Install with `npm ci --ignore-scripts` and run `npm run ve
 
 The production entry point is worker.mjs with wrangler.jsonc. The Python server and index.html are not part of the cloud build. No browser key, paid API or local Ollama installation is needed by visitors. Only use a verified Workers Free account with available AI quota. Confirm the Worker name is unused or belongs to this ATLAS project and that the two rate-limit namespace IDs are allocated to this project alone. For Workers Builds connect this repository alone, select the tested revision, build with `npm run build`, and use `npx wrangler deploy` after approval. Never publish the repository root as static assets.
 
+### Study a topic
+
+Select **Summarise** and enter a question such as “What is a compiler?” to request one study paragraph with a definition, purpose, mechanism and an example when the source supports it. Send an empty prompt in that mode for an overview of sampled passages. Select **Exact from the book** for local quotes. Selecting either mode switches off the other. The `#exact` prefix overrides the selection for one turn.
+
+The reader checks citation ranges, term overlap and supported numbers. A rejected summary can show labelled source sentences instead. These checks cannot prove a claim or catch every contradiction. A citation opens a supporting sentence, prioritizing new terms over repeated words in the question. Check the original when wording matters, particularly with OCR or multiple similar sentences. For a multi-sentence explanation the highlight identifies the leading evidence, not the entire generated paragraph.
+
 ### Reading a long PDF
 
 Import one PDF at a time if it exceeds 10 pages or 5 MiB. Keep the tab open. Pause finishes the current page. To continue after closing the tab, open the PDF in Library and choose Resume. Enter a page number and choose Read first to prioritize it or view a saved page. Questions use **only indexed pages**. Summaries sample up to six passages. For an exact local search try `#exact final station` with the test book.

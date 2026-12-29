@@ -1,5 +1,5 @@
 import {nativeText,createOCR,scanPage} from './layout.mjs'
-import {words} from './retrieval.mjs'
+import {words,overviewQuery} from './retrieval.mjs'
 export const MAX_PAGES=10000
 export const MAX_BYTES=512*1024*1024
 export function validate(size,count){
@@ -170,7 +170,7 @@ export async function bindBook(db,doc,ui){
 // Stream small batches of text without deserializing the OCR coordinates.
 export async function searchBook(db,doc,q,prior,signal){
   const query=new Set(words(q)),previous=new Set(words(prior).slice(-18))
-  const summary=/summari[sz]e|summary|overview|main points/i.test(q)
+  const summary=overviewQuery(q)
   let top=[],count=0
   for(let n=1;n<=doc.total;n+=32){
     signal.throwIfAborted()

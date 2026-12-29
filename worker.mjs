@@ -21,11 +21,11 @@ async function body(request){
     if((size+=value.length)>32768){await reader.cancel();throw Error()}
     text+=decoder.decode(value,{stream:true})
   }
-  const {question,previous,passages,consent}=JSON.parse(text+decoder.decode())
+  const {question,previous,passages,consent,mode='answer'}=JSON.parse(text+decoder.decode())
   const valid=(s,n)=>typeof s==='string'&&s.trim().length>0&&s.length<=n
-  if(consent!==true||!valid(question,500)||typeof previous!=='string'||previous.length>950||
+  if(!['answer','summary'].includes(mode)||consent!==true||!valid(question,500)||typeof previous!=='string'||previous.length>950||
       !Array.isArray(passages)||!passages.length||passages.length>6||!passages.every(s=>valid(s,1000)))throw Error()
-  return {question,previous,passages:passages.map((text,i)=>({id:i+1,text}))}
+  return {mode,question,previous,passages:passages.map((text,i)=>({id:i+1,text}))}
 }
 
 export default {
@@ -44,7 +44,10 @@ export default {
       const key=request.headers.get('CF-Connecting-IP')||'unknown'
       if(!(await env.READER_LIMIT.limit({key})).success||!(await env.SITE_LIMIT.limit({key:'atlas'})).success)
         return fail(429,'Please wait one minute before asking again.')
-      const messages=[{role:'system',content:instruction},{role:'user',content:JSON.stringify(input)}]
+      const style=input.mode==='summary'
+        ? 'Write one coherent study paragraph of four to six complete sentences when supported. Answer the specific question first. Define the concept, explain its purpose and mechanism, then add an example or limitation from the evidence. Do not pad sparse evidence. For a broad summary describe only the sampled passages. End with the supporting [1] style IDs.'
+        : 'State the answer directly. Include the source terms for important names, dates and objects. End with the supporting [1] style IDs.'
+      const messages=[{role:'system',content:instruction+' '+style},{role:'user',content:JSON.stringify(input)}]
       const result=await env.AI.run(model,{messages,stream:true,max_tokens:550,temperature:0.1})
       if(!result?.getReader)throw Error()
       return new Response(result,{headers:{...headers,'Content-Type':'text/event-stream; charset=utf-8'}})

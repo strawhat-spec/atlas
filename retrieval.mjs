@@ -1,5 +1,8 @@
 const stop=new Set('a the and are of at in to my me is this on it where who how what when which would will could should i was do does that for an with from about please explain'.split(' '))
 export const words=text=>(text.toLowerCase().normalize('NFKC').match(/[\p{L}\p{N}]+/gu)||[]).filter(w=>!stop.has(w)).map(w=>w.replace(/(ing|ed|s)$/i,m=>w.length>5? '':m))
+export function overviewQuery(q){
+  return /^(?:please\s+)?(?:summari[sz]e|summary|overview|main (?:ideas|points)|key (?:findings|points))(?:\s+(?:of|the|this|these|my|book|pdf|document|files?|excerpts?|sources?|main|points|all|text|it))*[.?!\s]*$/i.test(q.trim())
+}
 export function rank(docs,question,previous=''){
   const chunks=[]
   for(const d of docs) d.pages.forEach((page,n)=>{
@@ -12,7 +15,7 @@ export function rank(docs,question,previous=''){
   if(!chunks.length)return []
   const ask=[...new Set(words(question))]
   const prior=[...new Set(words(previous))].slice(0,18)
-  const overview=/summari[sz]e|summary|overview|main (ideas|points)|key (findings|points)/i.test(question)
+  const overview=overviewQuery(question)
   if(overview){
     const groups=docs.map(d=>chunks.filter(c=>c.id===d.id)).filter(g=>g.length)
     const result=[]
@@ -68,7 +71,7 @@ export async function streamAnswer(response,progress){
 }
 
 // Derive references from the source text, never from a generated quotation.
-export function excerpt(hit,question,prior=''){
+export function excerpt(hit,question,prior='',generated=false){
   const terms=new Set(words(question)), context=new Set(words(prior))
   const pieces=hit.text.split(/\n{2,}/).map(s=>s.trim()).filter(Boolean)
   const body=pieces.filter(s=>/[.!?。！？]/u.test(s))
@@ -78,10 +81,18 @@ export function excerpt(hit,question,prior=''){
   for(const part of sentences){
     const candidate=part.trim()
     let n=0
-    for(const w of new Set(words(candidate)))n+=terms.has(w)?1:context.has(w)?.12:0
+    for(const w of new Set(words(candidate))){
+      // New evidence in the answer outweighs words copied from the question.
+      if(terms.has(w))n+=generated&&!context.has(w)?5:1
+      else if(!generated&&context.has(w))n+=.12
+    }
+    // In a request for an action, prefer the predicate over repeated place names.
+    const action=question.match(/\b(?:must|should|can|will|does|did)\b(.+?)(?:\s+(?:at|to|from|for|on|in)\b|[?.!]|$)/i)
+    if(!generated&&action&&words(candidate).includes(words(action[1]).at(-1)))n+=4
+    if(n>0&&generated&&/^(?:a|an|the)?\s*[^.!?]{1,65}\s+(?:is|means|refers to)\s/i.test(candidate)&&/what (?:is|are)|define/i.test(prior))n+=4
     if(n>score){score=n;text=candidate}
   }
-  return text?{...hit,text}:hit
+  return generated&&score<=0?{...hit,text:''}:text?{...hit,text}:hit
 }
 export function grounded(raw,hits){
   // Normalize grouped IDs and a citation placed on its own line.
@@ -92,4 +103,50 @@ export function grounded(raw,hits){
   if(answer.length<16||/[\[\]]|UNKNOWN/.test(answer))return ''
   const matches=hits.filter(h=>h.text.includes(answer))
   return matches.length===1?answer+' ['+(hits.indexOf(matches[0])+1)+']':''
+}
+
+// Reject missing evidence and numbers absent from the cited passages.
+// Lexical checks cannot prove entailment. Keep the source accessible.
+export function supported(raw,hits){
+  const answer=grounded(raw,hits)
+  if(!answer)return ''
+  for(const paragraph of answer.split(/\n+/)){
+    const sources=[...paragraph.matchAll(/\[(\d+)\]/g)].map(m=>hits[Number(m[1])-1].text)
+    const claim=paragraph.replace(/\[\d+\]/g,'').trim()
+    const terms=new Set(words(claim))
+    if(!sources.every(s=>words(s).some(w=>terms.has(w))))return ''
+    const numbers=new Set(sources.join(' ').match(/\d+(?:[.,]\d+)*/g))
+    if((claim.match(/\d+(?:[.,]\d+)*/g)||[]).some(n=>!numbers.has(n)))return ''
+    const evidence=new Set(words(sources.join(' ')))
+    const overlap=[...terms].filter(w=>evidence.has(w)).length
+    if(overlap<Math.min(3,Math.ceil(terms.size*.4)))return ''
+  }
+  return answer
+}
+export function reference(hit,answer,index,q){
+  const lines=answer.split(/\n+/).filter(s=>s.includes('['+index+']'))
+  const claim=lines.join(' ').replace(/\[\d+\]/g,'').trim()
+  if(!claim)return {...hit,text:''}
+  const lead=Array.from(new Intl.Segmenter('en',{granularity:'sentence'}).segment(claim))[0]?.segment
+  const focus=lead&&words(lead).some(w=>words(hit.text).includes(w))?lead:claim
+  return excerpt(hit,focus,q,true)
+}
+
+// A labelled extractive fallback, without silently presenting it as model output.
+export function studyExtract(hits,q){
+  const result=[]
+  for(const hit of hits){
+    const focus=excerpt(hit,q).text
+    const sentences=hit.text.split(/\n{2,}/).flatMap(p=>Array.from(
+      new Intl.Segmenter('en',{granularity:'sentence'}).segment(p),x=>x.segment.trim()))
+      .filter(t=>t.length>=12&&/[.!?。！？]$/u.test(t))
+    const i=sentences.indexOf(focus)
+    if(i<0&&!overviewQuery(q))continue
+    for(const text of sentences.slice(Math.max(i,0),Math.max(i,0)+(overviewQuery(q)?1:4))){
+      if(!result.some(h=>h.text===text))result.push({...hit,text})
+      if(result.length===5)return result
+    }
+    if(!overviewQuery(q)&&result.length>=3)break
+  }
+  return result
 }

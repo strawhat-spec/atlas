@@ -1,6 +1,6 @@
 import {inspect,openPDF,bindBook,readPage,pageRange,searchBook} from './long.mjs'
 import {nativeText,createOCR,scanPage} from './layout.mjs'
-import {rank,grounded,excerpt,streamAnswer} from './retrieval.mjs'
+import {rank,supported,reference,studyExtract,excerpt,streamAnswer,overviewQuery,words} from './retrieval.mjs'
 const $=id=>document.getElementById(id)
 const el=(name,text='')=>Object.assign(document.createElement(name),{textContent:text})
 const status=text=>{$('status').textContent=text}
@@ -308,7 +308,11 @@ function card(t){
   a.append(el('h3',t.q))
   if(t.kind==='quote'||t.kind==='fallback'){
     a.append(el('small',t.kind==='quote'?'Exact from the book':'No verified AI answer · closest passage'),el('p',t.hits[0].text))
-  }else a.append(el('p',t.a))
+  }else{
+    if(t.kind==='extract')a.append(el('small','Source excerpts · AI summary unverified'))
+    if(t.kind==='summary')a.append(el('small','Study summary'))
+    a.append(el('p',t.a))
+  }
   t.hits.forEach((h,i)=>{
     if(t.a.includes('['+(i+1)+']')){
       const d=docOf(h.id)
@@ -323,7 +327,9 @@ function historyList(){
   bottom()
 }
 function bottom(){$('thread').scrollTop=$('thread').scrollHeight}
-function mode(exact){
+function mode(exact,summary=false){
+  $('summary').setAttribute('aria-pressed',String(summary))
+  $('question').placeholder=summary?'Ask about a topic or send empty for an overview…':'Ask a question…'
   $('exact').setAttribute('aria-pressed',String(exact))
   $('notice').textContent=exact?'Local matches only. Quotes preserve extracted wording.':
     'Send shares your question, matching text and recent chat with Cloudflare AI. Short files may be shared in full.'
@@ -333,15 +339,16 @@ async function send(){
   status('')
   const input=$('question').value.trim()
   const tag=/^#exact(?:\s+from the book)?\b/i
-  const q=input.replace(tag,'').trim()
+  const summary=$('summary').getAttribute('aria-pressed')==='true'&&!tag.test(input)
+  const q=input.replace(tag,'').trim()||(summary?'Summarise the main points.':'')
   if(!q)throw Error('Enter a question first.')
   const exact=$('exact').getAttribute('aria-pressed')==='true'||tag.test(input)
   const recent=current().slice(-2)
   const prior=recent.map(t=>t.q).join(' ')
-  const previous=recent.filter(t=>!t.kind||t.kind==='answer').map(t=>t.q+' '+t.a.replace(/\[\d+\]/g,'')).join('\n').slice(-950)
+  const previous=recent.filter(t=>!t.kind||t.kind==='answer'||t.kind==='summary').map(t=>t.q+' '+t.a.replace(/\[\d+\]/g,'')).join('\n').slice(-950)
   const book=selected.find(d=>d.total)
   let hits=book?[]:rank(selected,q,prior)
-  if(!book&&!hits.length&&!exact)hits=rank(selected,'overview')
+
   if(!book&&!hits.length)throw Error('No matching text. Try words from the document.')
   const controls=document.querySelectorAll('#compose button:not(#stop),#question,#rail button,#more')
   controls.forEach(b=>b.disabled=true)
@@ -354,24 +361,38 @@ async function send(){
   try{
     $('stop').hidden=false
     if(book)hits=await searchBook(db,book,q,prior,controller.signal)
+    const terms=words(q)
+    const followUp=/\b(it|they|them|that|those|its|this|he|she|there|more|why|their)\b/i.test(q)
+    if(!overviewQuery(q)&&terms.length&&!followUp&&!hits.some(h=>words(h.text).some(w=>terms.includes(w))))
+      throw Error('No matching text. Try words from the document.')
     timer=setTimeout(()=>controller.abort(),55000)
     let answer='',kind='answer',rawUnsupported=false
     if(!exact){
       $('stop').hidden=false
       const response=await fetch('/api/ask',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({question:q,previous,passages:hits.map(h=>h.text),consent:true})})
+        body:JSON.stringify({mode:summary?'summary':'answer',question:q,previous,passages:hits.map(h=>h.text),consent:true})})
       const raw=await streamAnswer(response,()=>{})
       rawUnsupported=raw.includes('UNKNOWN')
-      answer=grounded(raw,hits)
+      answer=supported(raw,hits)
+      if(summary&&answer&&answer.split(/(?<=[.!?。！？])\s+(?=[^\s\[])/u).length<2&&hits[0].text.length>160)answer=''
+    }
+    if(!answer&&summary&&!rawUnsupported){
+      const quotes=studyExtract(hits,q)
+      if(quotes.length){
+        hits=quotes
+        answer=quotes.map((h,i)=>h.text+' ['+(i+1)+']').join(' ')
+        kind='extract'
+      }
     }
     if(!answer){
       const best=hits[0]
-      if(!exact&&(rawUnsupported||(!book&&!rank(selected,q).length)))throw Error('No supported answer. Try naming the topic or use Exact from the book.')
+      if(!exact&&rawUnsupported)throw Error('No supported answer. Try naming the topic or use Exact from the book.')
       hits=[excerpt(best,q,prior)]
       answer=hits[0].text+' [1]'
       kind=exact?'quote':'fallback'
-    }else{
-      hits=hits.map((h,i)=>excerpt(h,answer.split(/\n/).filter(line=>line.includes('['+(i+1)+']')).join(' '),q))
+    }else if(kind!=='extract'){
+      hits=hits.map((h,i)=>reference(h,answer,i+1,q))
+      if(summary)kind='summary'
     }
     const before=turns
     turns=[...turns,{ids:selected.map(d=>d.id),q,a:answer,hits,kind}]
@@ -485,7 +506,7 @@ async function reader(){
   }
   $('question').oninput=()=>status('')
   $('exact').onclick=()=>{status('');mode($('exact').getAttribute('aria-pressed')!=='true')}
-  $('summary').onclick=()=>{$('question').value='Summarize the main points of these excerpts.';mode(false);$('question').focus()}
+  $('summary').onclick=()=>{status('');mode(false,$('summary').getAttribute('aria-pressed')!=='true');$('question').focus()}
   document.addEventListener('click',e=>{if(!e.target.closest('summary'))document.querySelector('details').open=false})
   $('export').onclick=()=>save('atlas-notes.txt',current().map(t=>[t.q,t.a,...t.hits.map((h,i)=>'['+(i+1)+'] '+docOf(h.id).name+' p. '+h.page+' — '+h.text)].join('\n')).join('\n\n'))
   $('clear').onclick=guard(async()=>{

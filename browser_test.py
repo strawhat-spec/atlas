@@ -175,6 +175,54 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),l
         }""")
         view('scan' if raster else 'native')
     assert len(requests)==2
+    # The study control must preserve the question and stay distinct from Exact.
+    study=Path(tmp)/'Compiler.pdf'
+    c=Canvas(str(study))
+    c.setFont('Helvetica-Bold',24)
+    c.drawString(48,700,'Translation')
+    c.setFont('Helvetica',14)
+    definition='A compiler translates source code into machine code.'
+    c.drawString(48,640,definition)
+    c.drawString(48,610,'It checks grammar and types. It reports errors in the input program.')
+    c.drawString(48,580,'The compiler may optimise the program before generating target code.')
+    c.save()
+    p.goto('http://127.0.0.1:'+str(server.server_port)+'/')
+    p.set_input_files('#files',study)
+    p.wait_for_selector('#books button')
+    p.unroute('**/api/ask')
+    responses=[]
+    def study_answer(route):
+        responses.append(route.request.post_data_json)
+        reply=definition+' It checks grammar and types. It reports errors. It may optimise the program. [1]' if len(responses)==1 else 'Unverified claim. [8]'
+        route.fulfill(content_type='text/event-stream',body='data: '+json.dumps({'response':reply})+'\n\ndata: [DONE]\n\n')
+    p.route('**/api/ask',study_answer)
+    p.fill('#question','What is a compiler?')
+    p.click('#exact')
+    p.click('#summary')
+    assert p.get_attribute('#exact','aria-pressed')=='false'
+    assert p.get_attribute('#summary','aria-pressed')=='true'
+    for width in (320,375,1320):
+        p.set_viewport_size({'width':width,'height':820})
+        assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    p.click('#ask')
+    p.wait_for_selector('#history button')
+    assert responses[0]['mode']=='summary' and responses[0]['question']=='What is a compiler?'
+    assert 'Study summary' in p.inner_text('#history') or 'STUDY SUMMARY' in p.inner_text('#history')
+    p.click('#history button')
+    p.wait_for_selector('#preview canvas')
+    assert p.inner_text('mark')==definition
+    p.keyboard.press('Escape')
+    p.click('#ask')
+    p.wait_for_selector('#history article:nth-child(2) button')
+    assert responses[1]['question']=='Summarise the main points.'
+    assert 'Unverified claim' not in p.inner_text('#history')
+    assert 'source excerpts' in p.inner_text('#history').lower()
+    p.click('#exact')
+    assert p.get_attribute('#summary','aria-pressed')=='false'
+    p.fill('#question','compiler')
+    p.click('#ask')
+    p.wait_for_selector('#history article:nth-child(3) button')
+    assert len(responses)==2
     b.close()
     server.shutdown()
     print('Browser checks passed with an intercepted stream.')
