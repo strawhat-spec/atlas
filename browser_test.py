@@ -128,6 +128,53 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),l
     p.click('#ask')
     p.wait_for_selector('#history button')
     assert len(requests)==2
+    # Exercise native layout and an actual raster-only page with the same body.
+    from reportlab.lib.utils import ImageReader
+    from PIL import Image, ImageDraw, ImageFont
+    line='Participants must bring a notebook and a compass.'
+    for raster in (False,True):
+        name='Workshop-scan.pdf' if raster else 'Workshop-text.pdf'
+        source=Path(tmp)/name
+        c=Canvas(str(source),pagesize=(610,500))
+        if raster:
+            image=Image.new('RGB',(1220,1000),'white')
+            draw=ImageDraw.Draw(image)
+            font=next(Path('/usr/share/fonts').rglob('DejaVuSans.ttf'))
+            for y,size,label in [(120,56,'Field equipment'),(310,36,line),(450,36,'The group will meet at the north bridge.')]:
+                draw.text((80,y),label,fill='black',font=ImageFont.truetype(str(font),size))
+            c.drawImage(ImageReader(image),0,0,610,500)
+        else:
+            c.setFont('Helvetica-Bold',28)
+            c.drawString(40,410,'Field equipment')
+            c.setFont('Helvetica',18)
+            c.drawString(40,325,line)
+            c.drawString(40,255,'The group will meet at the south bridge.')
+        c.save()
+        if os.getenv('FIXTURES'):
+            import shutil
+            shutil.copy(source,Path(os.environ['FIXTURES'])/name)
+        p.goto('http://127.0.0.1:'+str(server.server_port)+'/')
+        p.set_input_files('#files',source)
+        try:
+            p.wait_for_selector('#books button',timeout=60000)
+        except Exception:
+            print(p.inner_text('body')[:500])
+            raise
+        assert ('OCR' in p.inner_text('#books'))==raster
+        p.fill('#question','#exact What must participants bring?')
+        p.click('#ask')
+        p.wait_for_selector('#history button')
+        assert p.inner_text('#history article p')==line,p.inner_text('#history')
+        p.click('#history button')
+        p.wait_for_selector('#preview canvas')
+        assert p.inner_text('mark')==line
+        assert p.locator('canvas').evaluate("""c=>{
+          const ctx=c.getContext('2d')
+          const yellow=(top,h)=>ctx.getImageData(0,c.height*top,c.width,c.height*h).data.some((v,i,a)=>i%4===0&&v>245&&a[i+2]<175)
+          return yellow(.27,.13)&&!yellow(0,.25)&&!yellow(.42,.45)
+        }""")
+        view('scan' if raster else 'native')
+    assert len(requests)==2
     b.close()
     server.shutdown()
     print('Browser checks passed with an intercepted stream.')

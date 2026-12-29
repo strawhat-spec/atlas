@@ -1,8 +1,10 @@
 # ATLAS | Reading room
 
-ATLAS includes a browser workspace for visitors and a separate offline Python application. The browser workspace has four routes. Import reads text PDFs, TXT files and notes. Library manages sources and local backups. Reader searches, compares and asks about up to three sources. Privacy describes data handling.
+ATLAS includes a browser workspace for visitors and a separate offline Python application. The browser workspace has four routes. Import reads searchable and scanned PDFs, TXT files and notes. Library manages sources and local backups. Reader searches, compares and asks about up to three sources. Privacy describes data handling.
 
 ## Browser edition
+
+Tesseract.js and its WebAssembly engine are bundled with the English recognition model from @tesseract.js-data/eng. The worker loads from the same origin on demand. No scan is sent to an external OCR service. Asking a cloud question shares recognized passages just like native text. Exact quotes use local text. Word positions for scans stay with the original in IndexedDB. Text backups omit the original images and word positions. The browser tests require Pillow and DejaVu Sans.
 
 Use Node 24 with npm. Install with `npm ci --ignore-scripts` and run `npm run verify`. This builds an allowlist of static assets from the locked PDF.js release, checks the Worker and client, and performs a Wrangler dry run. Run `python browser_test.py` with Playwright, ReportLab and Chrome to check real PDF parsing, a simulated stream and mobile layout. Set CHROME_BIN if Chrome is outside /usr/bin/google-chrome. The Cloud reader workflow runs these tests without cloud credentials.
 
@@ -10,7 +12,7 @@ The production entry point is worker.mjs with wrangler.jsonc. The Python server 
 
 ### Data and service boundaries
 
-- Text is extracted in the browser with PDF.js, up to 5 MiB and 80 pages per PDF. This edition accepts text layers only. Route scans and DOCX to the offline edition. Every guest library belongs to a single browser profile. There is no server identity, password or password recovery. Use a separate trusted profile. Local data is readable by anyone using that profile.
+- Text is extracted in the browser with PDF.js, up to 5 MiB and 80 pages per PDF. Pages without a text layer use English OCR on the device, up to 10 scanned pages per file and three minutes per import. Use upright, legible scans. OCR can misread text, and pages with partial text layers may omit image content. Check the highlighted original. Use the offline edition for DOCX. Every guest library belongs to a single browser profile. There is no server identity, password or password recovery. Use a separate trusted profile. Local data is readable by anyone using that profile.
 - Up to 20 sources are stored in IndexedDB with the most recent 30 exchanges per selection, capped at 120 total. Backups contain extracted text and history only. New PDFs stay in IndexedDB for page previews. Old imports and restored copies show highlighted extracted text. File contents, titles and history are never written into Worker storage. Send shares a question, up to six automatically ranked passages and up to two recent AI exchanges with the provider. They can include sensitive details or the entire text of short sources.
 - Local lexical ranking prefers overlapping question terms and samples passages for summaries. Use the Exact from the book toggle or prefix a question with `#exact` to search locally without an AI request. Quotes use extracted wording with whitespace normalized. Canvas highlights are approximate for complex fonts and layouts. Detach changes the chat selection. Library removal deletes a source locally. The model receives only the selected evidence. Click references to verify statements. Citation numbers are range-checked. Factual accuracy and relevance require human review.
 - AI requests run on demand through Cloudflare Workers AI with Meta Llama 3.3 70B. Follow provider and model terms. The free daily allowance is shared across the account. Rate limits are approximate per Cloudflare location, six per minute by client IP and forty per minute by site. Origin and consent checks protect browser flows. They cannot authenticate arbitrary clients. Use Cloudflare abuse controls and monitor consumption before opening to heavy traffic. At quota exhaustion, local reading and exact matching remain available.
@@ -20,7 +22,7 @@ The production entry point is worker.mjs with wrangler.jsonc. The Python server 
 
 1. Verify the Cloud reader and Python checks for the intended revision. Confirm Workers Free, model availability, HTTPS and the Worker route. No deployment is triggered by CI.
 2. After authorized deployment run `node smoke.mjs https://atlas-strawhat-spec.YOUR-SUBDOMAIN.workers.dev` using the actual URL. This consumes a small amount of the free quota. The health endpoint alone does not verify model availability.
-3. Upload a synthetic two-page PDF and inspect the real answer, follow-up, page link, unchecked text exclusion, throttling and mobile browser. Validate request duration and error rate under expected traffic. Verify local backup and deletion after an update.
+3. Upload a synthetic two-page PDF and inspect the real answer, follow-up, page link, local-only exact quotes, scanned page recognition, heading exclusion, throttling and mobile browser. Validate request duration and error rate under expected traffic. Verify local backup and deletion after an update.
 4. On regression, disable the public route or roll back to the last verified Worker version in Deployments. Recheck the smoke test before restoring traffic. Browser libraries remain on devices. Do not change storage keys without migration tests.
 
 

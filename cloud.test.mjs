@@ -60,3 +60,18 @@ test('follow-up prioritizes new evidence even across files',()=>{
   assert.equal(grounded('Bring a compass [1, 2]',hits),'Bring a compass [1] [2]')
   for(const bad of ['UNKNOWN','Bring a hat instead.','Try a hat [9]'])assert.equal(grounded(bad,hits),'')
 })
+import {nativeText,scanText} from './layout.mjs'
+test('exclude page furniture and section titles while joining wrapped text',()=>{
+ const item=(str,height,y)=>({str,height,transform:[height,0,0,height,40,y]})
+ const text=nativeText([item('FIELD GUIDE',12,550),item('Field equipment',38,456),
+   item('Participants must bring a notebook and a compass to the river',17,390),
+   item('workshop.',17,363),item('Page 2',11,48)])
+ assert.equal(excerpt({text},'What must participants bring to the workshop?').text,
+   'Participants must bring a notebook and a compass to the river workshop.')
+})
+test('OCR offsets line up with the original word boxes after a heading',()=>{
+ const line=(text,y,h)=>({bbox:{y0:y,y1:y+h},words:[{text,bbox:{x0:10,x1:90,y0:y,y1:y+h}}]})
+ const {text,boxes}=scanText([{paragraphs:[{lines:[line('Meeting',5,20),line('Meet at noon.',54,12)]}]}],100,100)
+ assert.equal(text.slice(boxes[1].start),'Meet at noon.')
+ assert.equal(boxes[1].y,.54)
+})
