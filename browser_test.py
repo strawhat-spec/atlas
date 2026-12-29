@@ -306,6 +306,12 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),l
     p.click('#dock')
     p.fill('#question','Draft while reading')
     assert p.is_visible('#source.docked canvas')
+    p.click('#pager button:text("Next")')
+    p.wait_for_selector('#page small:text("Page 2")')
+    assert p.locator('#page p').count()==1 and not p.locator('mark').count()
+    p.click('#pager button:text("Back to citation")')
+    p.wait_for_selector('#preview canvas')
+    assert p.locator('#page p').count()==1
     assert 'puncture' in p.inner_text('mark')
     assert p.locator('#question').bounding_box()['x'] < p.locator('#source').bounding_box()['x']
     p.set_viewport_size({'width':375,'height':812})

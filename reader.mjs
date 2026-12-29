@@ -257,39 +257,52 @@ wide.onchange=()=>{
 document.addEventListener('keydown',event=>{
   if(event.key==='Escape'&&viewer.open&&viewer.classList.contains('docked')&&!document.querySelector('dialog:modal'))viewer.close()
 })
+let sourceVersion=0
 viewer.onclose=()=>{
   if(viewer.open)return
+  sourceVersion++
   viewer.classList.remove('docked')
   $('dock').textContent='Split view'
   $('preview').replaceChildren()
   $('page').replaceChildren()
 }
-async function context(doc,page=1,match=''){
+async function context(doc,page=1,match='',origin=page){
+  const version=++sourceVersion
+  const count=doc.total||doc.pages.length
+  if(!Number.isInteger(page)||page<1||page>count)throw Error('Page out of range.')
+  let text=doc.pages?.[page-1],boxes=doc.scans?.[page]
   if(doc.total){
-    const {page:record,boxes}=await readPage(db,doc.id,page)
-    if(!record)throw Error('This page is not indexed yet.')
-    const pages=[]
-    pages[page-1]=record.text
-    doc={...doc,pages,scans:{[page]:boxes}}
+    const item=await readPage(db,doc.id,page)
+    if(version!==sourceVersion)return
+    if(!item.page)throw Error('This page is not indexed yet.')
+    text=item.page.text
+    boxes=item.boxes
   }
+  const quote=page===origin?match:''
+  const focus=el('small','Page '+page+' of '+count),p=el('p',text||'No text layer')
+  const index=text?.indexOf(quote)??-1
+  if(quote&&index>=0)p.replaceChildren(text.slice(0,index),el('mark',quote),text.slice(index+quote.length))
   $('label').textContent=doc.name
-  $('page').replaceChildren()
-  let focus
-  doc.pages.forEach((text,n)=>{
-    const h=el('small','Page '+(n+1)),p=el('p',text||'No text layer')
-    if(n+1===page){
-      focus=h
-      const i=text.indexOf(match)
-      if(match&&i>=0)p.replaceChildren(text.slice(0,i),el('mark',match),text.slice(i+match.length))
+  $('page').replaceChildren(focus,p)
+  $('pager').replaceChildren()
+  if(count>1){
+    const step=(title,n)=>{
+      const link=button(title,()=>context(doc,n,match,origin))
+      link.type='button'
+      link.disabled=n<1||n>count
+      $('pager').append(link)
     }
-    $('page').append(h,p)
-  })
+    step('← Previous',page-1)
+    step('Next →',page+1)
+    if(page!==origin&&match)step('Back to citation',origin)
+  }
   $('preview').replaceChildren()
   if(!viewer.open)viewer.showModal()
   if(doc.pdf instanceof Blob){
-    renderPage(doc.pdf,page,match,doc.scans?.[page],doc.pages[page-1]).catch(()=>{$('preview').textContent='Preview unavailable. Showing extracted text.'})
+    renderPage(doc.pdf,page,quote,boxes,text).catch(()=>{
+      if(version===sourceVersion)$('preview').textContent='Preview unavailable. Showing extracted text.'
+    })
   }
-
   const matchTarget=$('page').querySelector('mark')||focus
   if(matchTarget)viewer.scrollTop=Math.max(0,matchTarget.offsetTop-viewer.clientHeight/2)
 }
