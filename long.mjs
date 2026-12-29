@@ -1,0 +1,203 @@
+import {nativeText,createOCR,scanPage} from './layout.mjs'
+import {words} from './retrieval.mjs'
+export const MAX_PAGES=10000
+export const MAX_BYTES=512*1024*1024
+export function validate(size,count){
+  if(size>MAX_BYTES)throw Error('Choose a PDF up to 512 MiB.')
+  if(count>MAX_PAGES)throw Error('Choose a PDF up to 10,000 pages.')
+}
+// A local Blob range transport avoids an additional full-file ArrayBuffer on
+// the UI thread. PDF.js still needs address space for its own document cache.
+export async function openPDF(file){
+  validate(file.size,0)
+  const pdfjs=await import('/pdf.mjs')
+  pdfjs.GlobalWorkerOptions.workerSrc='/pdf.worker.mjs'
+  let task,closed=false
+  class Source extends pdfjs.PDFDataRangeTransport{
+    async requestDataRange(begin,end){
+      try{
+        const data=await file.slice(begin,end).arrayBuffer()
+        if(!closed)this.onDataRange(begin,new Uint8Array(data))
+      }catch{if(!closed)task.destroy()}
+    }
+    abort(){closed=true}
+  }
+  const chunk=262144
+  const first=new Uint8Array(await file.slice(0,chunk).arrayBuffer())
+  task=pdfjs.getDocument({range:new Source(file.size,first,true),rangeChunkSize:chunk,
+    disableStream:true,disableAutoFetch:true,isEvalSupported:false,enableXfa:false,
+    cMapUrl:'/cmaps/',cMapPacked:true,standardFontDataUrl:'/standard_fonts/',wasmUrl:'/wasm/',
+    maxImageSize:32000000})
+  return task
+}
+async function bounded(p,seconds=90){
+  let id
+  try{return await Promise.race([p,new Promise((_,reject)=>{
+    id=setTimeout(()=>reject(Error('Page timed out. Resume or try another page.')),seconds*1000)
+  })])}finally{clearTimeout(id)}
+}
+export async function inspect(file){
+  const task=await openPDF(file)
+  try{
+    const pdf=await bounded(task.promise)
+    validate(file.size,pdf.numPages)
+    return pdf.numPages
+  }finally{await task.destroy()}
+}
+export function pageRange(id,lo=1,hi=MAX_PAGES){
+  return IDBKeyRange.bound([id,lo],[id,hi])
+}
+function request(req){
+  return new Promise((resolve,reject)=>{
+    req.onsuccess=()=>resolve(req.result)
+    req.onerror=()=>reject(req.error)
+  })
+}
+function store(db,table){return db.transaction(table).objectStore(table)}
+export async function readPage(db,id,n){
+  const key=[id,n]
+  const [page,boxes]=await Promise.all(['pages','boxes'].map(t=>request(store(db,t).get(key))))
+  return {page,boxes}
+}
+function checkpoint(db,doc,page,boxes){
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(['books','pages','boxes'],'readwrite')
+    const get=tx.objectStore('books').get(doc.id)
+    get.onsuccess=()=>{
+      if(get.result!==doc.total){tx.abort();return}
+      const key=[doc.id,page.n]
+      tx.objectStore('pages').put(page,key)
+      if(boxes)tx.objectStore('boxes').put(boxes,key)
+    }
+    tx.oncomplete=resolve
+    tx.onabort=()=>reject(Error('Could not save page. Check storage or reopen the book.'))
+  })
+}
+export function nextPage(done,total,from){
+  for(let i=0;i<total;i++){
+    const n=1+(from-1+i)%total
+    if(!done.has(n))return n
+  }
+  return 0
+}
+export async function bindBook(db,doc,ui){
+  const keys=await request(store(db,'pages').getAllKeys(pageRange(doc.id)))
+  const done=new Set(keys.map(k=>k[1]))
+  const {total}=doc
+  let active=false,paused=true,target=0,position=1,message=''
+  const count=n=>n.toLocaleString('en-US')
+  function draw(){
+    ui.progress.max=total
+    ui.progress.value=done.size
+    ui.toggle.hidden=done.size===total
+    ui.toggle.textContent=paused?'Resume':'Pause'
+    ui.label.textContent=count(done.size)+' / '+count(total)+' indexed'+
+      (message?' · '+message:done.size===total?' · Complete':paused?' · Paused':' · Page '+count(position))
+  }
+  async function process(){
+    let task,worker,pdf,batch=0
+    const cache={}
+    try{
+      while(!paused&&done.size<total){
+        position=nextPage(done,total,target||position)
+        target=0
+        if(!position)break
+        if(!pdf){
+          task=await openPDF(doc.pdf)
+          pdf=await bounded(task.promise)
+        }
+        draw()
+        const n=position
+        const page=await bounded(pdf.getPage(n))
+        let text,boxes
+        try{
+          text=nativeText((await bounded(page.getTextContent())).items)
+          if(!text){
+            worker??=await bounded(createOCR())
+            const result=await bounded(scanPage(page,worker,cache))
+            text=result.text
+            boxes=result.boxes
+          }
+          if(text.length>100000)throw Error('Page exceeds the safe text limit.')
+          await checkpoint(db,doc,{text,n},boxes)
+          done.add(n)
+          position=n%total+1
+          draw()
+        }finally{page.cleanup()}
+        // PDF.js retains page proxies, streams and fonts. Recycle periodically.
+        if(++batch%200===0){
+          await task.destroy();task=null;pdf=null
+          await worker?.terminate();worker=null
+        }
+      }
+    }finally{
+      await worker?.terminate()
+      await task?.destroy()
+    }
+  }
+  async function run(){
+    paused=false;message='';draw()
+    if(active)return
+    active=true
+    try{
+      const locked=async lock=>{
+        if(!lock)throw Error('Already indexing in another tab. Reopen here later.')
+        const saved=await request(store(db,'pages').getAllKeys(pageRange(doc.id)))
+        for(const key of saved)done.add(key[1])
+        await process()
+      }
+      if(navigator.locks)await navigator.locks.request('atlas-'+doc.id,{ifAvailable:true},locked)
+      else await process()
+    }catch(e){message=e.message||'Import interrupted. Resume to try again.'}
+    finally{active=false;paused=true;draw()}
+  }
+  ui.toggle.onclick=()=>{if(paused)run();else{paused=true;draw()}}
+  ui.number.max=total
+  ui.go.onclick=async()=>{
+    const n=ui.number.valueAsNumber
+    if(!Number.isInteger(n)||n<1||n>total){ui.number.reportValidity();return}
+    if(done.has(n)){await ui.show(n);return}
+    target=n
+    run()
+  }
+  ui.root.hidden=false
+  draw()
+  if(sessionStorage.getItem('atlasAutostart')===doc.id){
+    sessionStorage.removeItem('atlasAutostart')
+    run()
+  }
+}
+// Stream small batches of text without deserializing the OCR coordinates.
+export async function searchBook(db,doc,q,prior,signal){
+  const query=new Set(words(q)),previous=new Set(words(prior).slice(-18))
+  const summary=/summari[sz]e|summary|overview|main points/i.test(q)
+  let top=[],count=0
+  for(let n=1;n<=doc.total;n+=32){
+    signal.throwIfAborted()
+    const batch=await request(store(db,'pages').getAll(pageRange(doc.id,n,n+31)))
+    for(const page of batch){
+      count++
+      for(let i=0;i<page.text.length;i+=820){
+        const text=page.text.slice(i,i+940).trim()
+        if(!text)continue
+        let score=0
+        if(summary){
+          const bucket=Math.floor((page.n-1)*6/doc.total)
+          if(top.some(h=>h.bucket===bucket))break
+          top.push({id:doc.id,page:page.n,text,bucket})
+          break
+        }
+        for(const w of new Set(words(text)))score+=query.has(w)?1:previous.has(w)?.15:0
+        if(score&&(top.length<6||score>top[5].score)){
+          top.push({id:doc.id,page:page.n,text,score})
+          top.sort((a,b)=>b.score-a.score)
+          top.length=Math.min(top.length,6)
+        }
+        if(i+940>=page.text.length)break
+      }
+    }
+  }
+  if(!count)throw Error('Wait for the first page to finish.')
+  if(!top.length)throw Error('No match in indexed pages. Try another term or index more pages.')
+  return top
+}

@@ -1,3 +1,4 @@
+import {inspect,openPDF,bindBook,readPage,pageRange,searchBook} from './long.mjs'
 import {nativeText,createOCR,scanPage} from './layout.mjs'
 import {rank,grounded,excerpt,streamAnswer} from './retrieval.mjs'
 const $=id=>document.getElementById(id)
@@ -20,21 +21,36 @@ const max=5*1024*1024
 let db,docs=[],turns=[],selected=[],picked=new Set(),controller
 function database(){
   return new Promise((resolve,reject)=>{
-    const req=indexedDB.open('atlas-reader',1)
-    req.onupgradeneeded=()=>req.result.createObjectStore('shelf')
+    const req=indexedDB.open('atlas-reader',3)
+    req.onupgradeneeded=event=>{
+      for(const name of ['shelf','pages','boxes','books'])if(!req.result.objectStoreNames.contains(name))req.result.createObjectStore(name)
+      if(event.oldVersion===2){
+        const tx=req.transaction,get=tx.objectStore('shelf').get('library')
+        get.onsuccess=()=>{
+          for(const d of get.result?.docs||[])if(d.total)tx.objectStore('books').put(d.total,d.id)
+        }
+      }
+    }
+    req.onblocked=()=>status('Close older ATLAS tabs and reload to upgrade storage.')
+
     req.onerror=()=>reject(Error('Allow browser storage to use this library.'))
-    req.onsuccess=()=>resolve(req.result)
+    req.onsuccess=()=>{req.result.onversionchange=()=>req.result.close();resolve(req.result)}
   })
 }
 let revision=0
 function shelf(write=false){
   return new Promise((resolve,reject)=>{
-    const tx=db.transaction('shelf',write?'readwrite':'readonly')
+    const tx=db.transaction(write?['shelf','pages','boxes','books']:'shelf',write?'readwrite':'readonly')
     const store=tx.objectStore('shelf'),get=store.get('library')
     get.onsuccess=()=>{
       const saved=get.result||{docs:[],turns:[],revision:0}
       if(!write){({docs,turns,revision}=saved);return}
       if(saved.revision!==revision){tx.abort();return}
+      for(const old of saved.docs)if(old.total&&!docs.some(d=>d.id===old.id)){
+        tx.objectStore('books').delete(old.id)
+        for(const table of ['pages','boxes'])tx.objectStore(table).delete(pageRange(old.id))
+      }
+      for(const d of docs)if(d.total)tx.objectStore('books').put(d.total,d.id)
       store.put({docs,turns,revision:revision+1},'library')
     }
     tx.oncomplete=()=>{if(write)revision++;resolve()}
@@ -44,6 +60,7 @@ function shelf(write=false){
 function checkDocs(list){
   if(!Array.isArray(list)||list.length>20)throw Error('Keep up to 20 sources on this device.')
   for(const d of list){
+    if(d.total&&d.pdf instanceof Blob)continue
     if(!/^[a-f0-9-]{36}$/.test(d.id)||typeof d.name!=='string'||!d.name.trim()||d.name.length>180||
       !Array.isArray(d.pages)||d.pages.length>80||!d.pages.every(x=>typeof x==='string')||
       !d.pages.join('').trim()||d.pages.join('').length>250000)throw Error('Use readable text up to 250,000 characters per file.')
@@ -93,15 +110,32 @@ async function extract(file,scans={}){
     throw e
   }finally{clearTimeout(expiry);await worker?.terminate();await task.destroy()}
 }
+async function importFile(f,single){
+  if(/\.pdf$/i.test(f.name)){
+    const total=await inspect(f)
+    if(total>10||f.size>max){
+      if(!single)throw Error('Import a large PDF on its own.')
+      const space=await navigator.storage?.estimate?.()
+      if(space&&space.quota-space.usage<f.size)throw Error('Free up browser storage before importing this PDF.')
+      const prev=docs.find(d=>d.total===total&&d.name===f.name&&d.pdf?.size===f.size&&d.pdf.lastModified===f.lastModified)
+      if(prev)throw Error('Already imported. Open this book in Library to resume.')
+      return {id:crypto.randomUUID(),name:f.name,pdf:f,total,pages:[],scans:{}}
+    }
+  }
+  const scans={}
+  return {id:crypto.randomUUID(),name:f.name,pages:await extract(f,scans),scans,pdf:/\.pdf$/i.test(f.name)?f:null}
+}
 async function add(list){
   checkDocs([...docs,...list])
-  if(list.some(d=>docs.some(old=>old.pages.join('\n')===d.pages.join('\n'))))throw Error('Already imported. Open the library.')
+  if(list.some(d=>!d.total&&docs.some(old=>old.pages.join('\n')===d.pages.join('\n'))))throw Error('Already imported. Open the library.')
   docs.unshift(...list)
-  await shelf(true)
+  try{await shelf(true)}catch(e){docs.splice(0,list.length);throw e}
+  if(list[0].total)sessionStorage.setItem("atlasAutostart",list[0].id)
   openDocs(list)
 }
 function openDocs(list){
   if(!list.length||list.length>3)throw Error('Choose one to three sources.')
+  if(list.length>1&&list.some(d=>d.total))throw Error('Open large PDFs individually.')
   sessionStorage.setItem('atlasSelection',JSON.stringify(list.map(d=>d.id)))
   location.assign('/read')
 }
@@ -113,6 +147,7 @@ function imports(){
     $('lines').append(path)
   }
   const files=guard(async event=>{
+    if($('choose').disabled)return
     const list=[...(event.dataTransfer?.files||$('files').files)]
     $('drop').classList.remove('over')
     $('files').value=''
@@ -120,10 +155,7 @@ function imports(){
     $('choose').disabled=true
     try{
       const records=[]
-      for(const f of list){
-        const scans={}
-        records.push({id:crypto.randomUUID(),name:f.name,pages:await extract(f,scans),scans,pdf:/\.pdf$/i.test(f.name)?f:null})
-      }
+      for(const f of list)records.push(await importFile(f,list.length===1))
       await add(records)
     }finally{$('choose').disabled=false}
   })
@@ -149,7 +181,7 @@ function library(){
       box.type='checkbox'
       box.checked=picked.has(d.id)
       box.onchange=()=>{if(box.checked)picked.add(d.id);else picked.delete(d.id)}
-      label.append(box,' '+d.name,el('span',d.pages.length+' pages · '+d.pages.join('').length+' characters'))
+      label.append(box,' '+d.name,el('span',d.total?d.total.toLocaleString('en-US')+' pages · Open to resume':d.pages.length+' pages · '+d.pages.join('').length+' characters'))
       row.className='book'
       row.append(label,button('Read',()=>openDocs([d])),button('Remove',async()=>{
         if(!confirm('Remove this source and its conversations?'))return
@@ -165,7 +197,7 @@ function library(){
   draw()
   $('filter').oninput=draw
   $('open').onclick=guard(()=>openDocs(docs.filter(d=>picked.has(d.id))))
-  $('backup').onclick=()=>save('atlas-library.json',JSON.stringify({docs:docs.map(({id,name,pages})=>({id,name,pages})),turns}))
+  $('backup').onclick=()=>save('atlas-library.json',JSON.stringify({docs:docs.filter(d=>!d.total).map(({id,name,pages})=>({id,name,pages})),turns:turns.filter(t=>!t.ids.some(id=>docs.some(d=>d.total&&d.id===id)))}))
   $('recover').onclick=()=>$('restore').click()
   $('restore').onchange=guard(async()=>{
     const file=$('restore').files[0]
@@ -180,11 +212,18 @@ function library(){
         !Array.isArray(t.hits)||!t.hits.length||t.hits.length>6||!t.hits.every(h=>t.ids.includes(h.id)&&Number.isInteger(h.page)&&
         typeof h.text==='string'&&h.text.length<=1000&&copy.docs.find(d=>d.id===h.id).pages[h.page-1]?.includes(h.text)))throw Error('Invalid conversation.')
     }
-    if(confirm('Replace the current library with this copy?')){docs=copy.docs;turns=copy.turns;await shelf(true);location.reload()}
+    if(confirm('Replace the current library, including all large PDFs and progress, with this copy?')){docs=copy.docs;turns=copy.turns;await shelf(true);location.reload()}
   })
   $('erase').onclick=guard(async()=>{if(confirm('Erase all local sources and conversations?')){docs=[];turns=[];await shelf(true);location.reload()}})
 }
-function context(doc,page=1,match=''){
+async function context(doc,page=1,match=''){
+  if(doc.total){
+    const {page:record,boxes}=await readPage(db,doc.id,page)
+    if(!record)throw Error('This page is not indexed yet.')
+    const pages=[]
+    pages[page-1]=record.text
+    doc={...doc,pages,scans:{[page]:boxes}}
+  }
   $('label').textContent=doc.name
   $('page').replaceChildren()
   let focus
@@ -198,6 +237,7 @@ function context(doc,page=1,match=''){
     $('page').append(h,p)
   })
   $('preview').replaceChildren()
+  $('source').onclose=()=>{$('preview').replaceChildren();$('page').replaceChildren()}
   $('source').showModal()
   if(doc.pdf instanceof Blob){
     renderPage(doc.pdf,page,match,doc.scans?.[page],doc.pages[page-1]).catch(()=>{$('preview').textContent='Preview unavailable. Showing extracted text.'})
@@ -214,8 +254,7 @@ async function renderPage(file,n,match,boxes,pageText){
   $('preview').append(target)
   const pdfjs=await import('/pdf.mjs')
   pdfjs.GlobalWorkerOptions.workerSrc='/pdf.worker.mjs'
-  const task=pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,
-    enableXfa:false,cMapUrl:'/cmaps/',cMapPacked:true,standardFontDataUrl:'/standard_fonts/',wasmUrl:'/wasm/',maxImageSize:4000000})
+  const task=await openPDF(file)
   const timer=setTimeout(()=>task.destroy(),30000)
   try{
     const pdf=await task.promise,page=await pdf.getPage(n)
@@ -300,9 +339,10 @@ async function send(){
   const recent=current().slice(-2)
   const prior=recent.map(t=>t.q).join(' ')
   const previous=recent.filter(t=>!t.kind||t.kind==='answer').map(t=>t.q+' '+t.a.replace(/\[\d+\]/g,'')).join('\n').slice(-950)
-  let hits=rank(selected,q,prior)
-  if(!hits.length&&!exact)hits=rank(selected,'overview')
-  if(!hits.length)throw Error('No matching text. Try words from the document.')
+  const book=selected.find(d=>d.total)
+  let hits=book?[]:rank(selected,q,prior)
+  if(!book&&!hits.length&&!exact)hits=rank(selected,'overview')
+  if(!book&&!hits.length)throw Error('No matching text. Try words from the document.')
   const controls=document.querySelectorAll('#compose button:not(#stop),#question,#rail button,#more')
   controls.forEach(b=>b.disabled=true)
   $('welcome').hidden=true
@@ -310,8 +350,11 @@ async function send(){
   draft.append(el('h3',q),el('p','Reading…'))
   $('results').replaceChildren(draft);bottom()
   controller=new AbortController()
-  const timer=setTimeout(()=>controller.abort(),55000)
+  let timer
   try{
+    $('stop').hidden=false
+    if(book)hits=await searchBook(db,book,q,prior,controller.signal)
+    timer=setTimeout(()=>controller.abort(),55000)
     let answer='',kind='answer',rawUnsupported=false
     if(!exact){
       $('stop').hidden=false
@@ -323,7 +366,7 @@ async function send(){
     }
     if(!answer){
       const best=hits[0]
-      if(!exact&&(rawUnsupported||!rank(selected,q).length))throw Error('No supported answer. Try naming the topic or use Exact from the book.')
+      if(!exact&&(rawUnsupported||(!book&&!rank(selected,q).length)))throw Error('No supported answer. Try naming the topic or use Exact from the book.')
       hits=[excerpt(best,q,prior)]
       answer=hits[0].text+' [1]'
       kind=exact?'quote':'fallback'
@@ -401,7 +444,12 @@ async function reader(){
     chip.append(open,remove);$('books').append(chip)
     if(d.pages.some(s=>!s))status('Some pages have no readable text. Check the original PDF.')
   }
-  $('add').hidden=selected.length>=3
+  const book=selected.find(d=>d.total)
+  if(book)await bindBook(db,book,{
+    root:$('indexer'),label:$('indexLabel'),progress:$('meter'),toggle:$('pause'),
+    number:$('jump'),go:$('priority'),show:n=>guard(()=>context(book,n))()
+  })
+  $('add').hidden=!!book||selected.length>=3
   $('add').onclick=()=>$('more').click()
   $('more').onchange=guard(async()=>{
     const files=[...$('more').files]
@@ -412,6 +460,7 @@ async function reader(){
     try{
       const list=[...selected],fresh=[]
       for(const f of files){
+        if(/\.pdf$/i.test(f.name)&&(f.size>max||await inspect(f)>10))throw Error('Use Import to open a large PDF individually.')
         const scans={},pages=await extract(f,scans)
         let d=[...docs,...fresh].find(x=>x.pages.join('\n')===pages.join('\n'))
         if(!d){

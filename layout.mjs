@@ -59,14 +59,28 @@ export async function createOCR(){
     langPath:root,cacheMethod:'none',errorHandler:()=>{}
   })
 }
-export async function scanPage(page,worker){
+export async function scanPage(page,worker,cache){
   const size=page.getViewport({scale:1})
-  const viewport=page.getViewport({scale:1900/Math.max(size.width,size.height)})
+  const viewport=page.getViewport({scale:Math.min(1900/Math.max(size.width,size.height),Math.max(2,900/Math.max(size.width,size.height)))})
   const canvas=document.createElement('canvas')
   canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height)
   try{
     await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise
+    // Reuse only byte-identical adjacent scans. Bound the extra buffer to 1 MiB.
+    if(cache&&canvas.width*canvas.height<=262144){
+      const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data
+      const old=cache.pixels
+      if(old&&cache.width===canvas.width&&old.length===pixels.length){
+        let i=0
+        while(i<old.length&&old[i]===pixels[i])i++
+        if(i===old.length)return cache.result
+      }
+      cache.width=canvas.width
+      cache.pixels=pixels
+    }else if(cache)cache.pixels=null
     const {data}=await worker.recognize(canvas,{}, {text:true,blocks:true})
-    return scanText(data.blocks,canvas.width,canvas.height)
+    const result=scanText(data.blocks,canvas.width,canvas.height)
+    if(cache)cache.result=result
+    return result
   }finally{canvas.width=canvas.height=0}
 }
