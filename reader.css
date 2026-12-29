@@ -87,3 +87,14 @@ body:has(#read:not([hidden])) .brand svg{width:20px}
   #ask,#stop{font-size:13px;padding:10px}
   #notice{font-size:12px}
 }
+#tools{display:flex;gap:5px;align-items:center;margin:12px auto 0;width:min(100%,760px)}
+#tools button{min-width:0;border-radius:20px;padding:7px 11px;font:13px Arial;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tools #chapters{max-width:49%;color:var(--red)}
+#tools #memory{margin-left:auto}
+#tools [aria-pressed=true]{background:#e1ece1;color:#194737;border-color:#a4baa9}
+#contents{width:min(94vw,520px);padding:24px}
+#contents form{float:right}
+#contents h2{margin:12px auto}
+#sections button{display:block;width:100%;text-align:left;padding:14px 10px;border-width:0 0 1px;border-radius:0}
+#history article>div{font:13px/1.6 Arial;color:var(--muted);overflow-wrap:anywhere}
+@media(max-width:500px){#tools button{font-size:12px;padding:8px 6px}#tools #chapters{flex:1}#tools #memory,#tools #hybrid{flex:none}}

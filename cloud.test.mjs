@@ -125,3 +125,25 @@ test('skip a heading phrased as the exact user question',()=>{
   assert.equal(studyExtract([hit],q)[0].text,line)
   assert.equal(reference(hit,line+' [1]',1,q).text,line)
 })
+import {recall,chapters,search,splitPassages,combine} from './research.mjs'
+test('memory finds older relevant AI turns, bounded and isolated by chapter',()=>{
+  const rows=Array.from({length:8},(_,i)=>({q:i===0?'compass':'later',a:'a'.repeat(420),kind:'answer'}))
+  rows.push({scope:'other',q:'secret',a:'compass'},{kind:'quote',q:'offline',a:'compass'})
+  const {previous}=recall(rows,'Which compass?')
+  assert.match(previous,/compass/)
+  assert.doesNotMatch(previous,/secret|offline/)
+  assert.ok(previous.length<=950)
+  assert.equal(recall(rows,'why','different').previous,'')
+})
+test('chapter bounds exclude the next section on the same page',async()=>{
+  const doc={id:'a',pages:['Chapter 1 - Bikes\n\nFix the puncture.\n\nChapter 2 - Maps\n\nOrient the map.','Look at landmarks.','Header\n\nChapter 3 - Birds\n\nCount birds.']}
+  const sections=await chapters(null,doc)
+  assert.equal(sections.length,3)
+  const out=await search(null,[doc],'Summarise the main points.','',sections[1],false,new AbortController().signal)
+  assert.deepEqual(out.hits.map(h=>h.page),[1,2])
+  assert.doesNotMatch(JSON.stringify(out),/puncture|birds/i)
+})
+test('hybrid ranking uses lexical and vector scores, discards weak unrelated candidates',()=>{
+  assert.deepEqual(combine([{lex:0,page:1},{lex:.8,page:2},{lex:0,page:3}],[.6,.4,.05]).map(h=>h.page),[2,1])
+  assert.ok(splitPassages('sentence. '.repeat(500)).every(s=>s.length<=940))
+})

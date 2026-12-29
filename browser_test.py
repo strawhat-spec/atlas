@@ -8,6 +8,41 @@ from threading import Thread
 from reportlab.pdfgen.canvas import Canvas
 from playwright.sync_api import sync_playwright
 
+from reportlab.pdfgen.canvas import Canvas
+from reportlab.lib.utils import simpleSplit
+from pathlib import Path
+def make_guide(path):
+    c=Canvas(str(path),pagesize=(600,660))
+    c.setTitle('Trail handbook')
+    for i,(title,paragraphs) in enumerate([
+      ('Chapter 1 - Bicycle maintenance',[
+       'A bicycle puncture can be repaired with a patch and rubber cement.',
+       'Remove the inner tube and locate the air leak. Dry the surface before applying the adhesive. Press the patch firmly over the hole.',
+       'Check the casing for sharp debris before fitting the tube again.']),
+      ('Chapter 2 - Navigation',[
+       'The navigation team carries a paper map and a compass. The compass needle shows magnetic north.',
+       'To orient the map, align its north arrow with the needle after allowing for local magnetic declination. Compare nearby landmarks with the map before choosing a route.',
+       'If fog hides the landmarks, the team stops at the last confirmed checkpoint.']),
+      ('Chapter 3 - Field records',[
+       'The research group records bird sightings in a notebook. Each entry includes the observation time, habitat and species.',
+       'A second observer checks each record. The team sends the finished log to the archive every Friday.'])],1):
+        c.setFillColorRGB(.08,.22,.17)
+        c.setFont('Helvetica-Bold',11)
+        c.drawString(44,608,'TRAIL HANDBOOK     /     FIELD NOTES')
+        c.drawString(525,608,'0'+str(i))
+        c.line(44,590,556,590)
+        c.setFont('Times-Roman',30)
+        c.drawString(44,530,title)
+        c.setFont('Helvetica',15)
+        y=468
+        for para in paragraphs:
+            for line in simpleSplit(para,'Helvetica',15,500):
+                c.drawString(44,y,line)
+                y-=22
+            y-=21
+        c.showPage()
+    c.save()
+
 class Assets(SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path in ('/read','/library','/privacy'):
@@ -226,6 +261,58 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),l
     p.locator('#history article:nth-child(3) button').click()
     p.wait_for_selector('#preview canvas')
     assert p.inner_text('mark')==definition
+    p.keyboard.press('Escape')
+    p.set_viewport_size({'width':375,'height':812})
+    guide=Path(tmp)/'Trail-Handbook.pdf'
+    make_guide(guide)
+    p.goto('http://127.0.0.1:'+str(server.server_port)+'/')
+    p.set_input_files('#files',guide)
+    p.wait_for_selector('#books button')
+    p.unroute('**/api/ask')
+    packets=[]
+    def guide_answer(route):
+        packet=route.request.post_data_json
+        packets.append(packet)
+        reply='The navigation team carries a paper map and a compass. The compass needle shows magnetic north. The team checks nearby landmarks. [1]'
+        route.fulfill(content_type='text/event-stream',body='data: '+json.dumps({'response':reply})+'\n\ndata: [DONE]\n\n')
+    p.route('**/api/ask',guide_answer)
+    p.click('#hybrid')
+    p.click('#exact')
+    p.fill('#question','How can I fix a flat tyre?')
+    p.click('#ask')
+    try:
+        p.wait_for_selector('#history button',timeout=100000)
+    except Exception:
+        print(p.inner_text('body')[:700])
+        raise
+    print(p.inner_text('#history'))
+    assert 'Hybrid' in p.inner_text('#history') and 'puncture' in p.inner_text('#history')
+    assert not packets
+    p.click('#history button')
+    p.wait_for_selector('canvas')
+    assert 'puncture' in p.inner_text('mark')
+    p.keyboard.press('Escape')
+    p.click('#chapters')
+    p.wait_for_selector('#sections button:nth-child(4)')
+    print(p.inner_text('#sections'))
+    p.click('#sections button:text("Navigation")')
+    assert p.get_attribute('#summary','aria-pressed')=='true'
+    p.click('#ask')
+    p.wait_for_selector('#history article:nth-child(2) button')
+    assert 'p. 2' in p.inner_text('#history article:nth-child(2)')
+    assert 'compass' in str(packets[0]) and 'puncture' not in str(packets[0]) and 'notebook' not in str(packets[0])
+    p.click('#summary')
+    p.fill('#question','What does it show?')
+    p.click('#ask')
+    p.wait_for_selector('#history article:nth-child(3) button')
+    assert 'compass' in packets[1]['previous']
+    p.click('#memory')
+    p.fill('#question','What does the compass show?')
+    p.click('#ask')
+    p.wait_for_selector('#history article:nth-child(4) button')
+    assert packets[2]['previous']==''
+    assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    print('PASS semantic, chapter, memory')
     b.close()
     server.shutdown()
     print('Browser checks passed with an intercepted stream.')
