@@ -54,3 +54,6 @@ try{
 for(const file of ['ort.wasm.min.mjs','ort-wasm-simd-threaded.mjs','ort-wasm-simd-threaded.wasm'])
   await copyFile('node_modules/onnxruntime-web/dist/'+file,'dist/'+file)
 for(const file of ['semantic.mjs','research.mjs','runtime-license.txt'])await copyFile(file,'dist/'+file)
+await copyFile('node_modules/katex/dist/katex.mjs','dist/katex.mjs')
+await copyFile('node_modules/katex/LICENSE','dist/katex-LICENSE.txt')
+await copyFile('answers.mjs','dist/answers.mjs')

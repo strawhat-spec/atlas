@@ -110,3 +110,8 @@ body:has(#read:not([hidden])) .brand svg{width:20px}
  #source.docked[open]{position:fixed;inset:0 0 0 auto;margin:0;width:47vw;height:100dvh;max-height:100dvh;border:0;border-left:1px solid var(--line);z-index:3}
  body:has(#source.docked[open]) #tools,body:has(#source.docked[open]) .bar{flex-wrap:wrap}
 }
+#read .answer pre{white-space:pre;overflow:auto;background:#163831;color:#f6f6ed;padding:18px;border-radius:12px;max-width:100%}
+#read .answer code{font:15px/1.6 ui-monospace,monospace}
+#read .answer p code{background:#e4ebe6;padding:2px 5px;border-radius:4px}
+#read .answer .katex{display:inline-block;max-width:100%;overflow:auto;vertical-align:middle}
+#read .answer .katex-display{display:block;overflow:auto;padding:12px}

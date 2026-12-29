@@ -1,3 +1,4 @@
+import {answerBody} from './answers.mjs'
 import {recall,chapters,search,release,semanticLine} from './research.mjs'
 let chapter=null
 import {inspect,openPDF,bindBook,readPage,pageRange,searchBook} from './long.mjs'
@@ -358,7 +359,7 @@ function card(t){
   }else{
     if(t.kind==='extract')a.append(el('small','Source excerpts · AI summary unverified'))
     if(t.kind==='summary')a.append(el('small','Study summary'))
-    a.append(el('p',t.a))
+    a.append(t.kind==='extract'?el('p',t.a):answerBody(t.a))
   }
   t.hits.forEach((h,i)=>{
     if(t.a.includes('['+(i+1)+']')){
