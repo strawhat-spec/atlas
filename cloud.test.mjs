@@ -175,3 +175,39 @@ test('prevent borrowing years and counts from a different citation',async()=>{
   for(const claim of ['Alpha opened in 2024','Alpha opened with 31 students'])
     assert.equal(supported(claim+' [1]. Beta opened in 2024 with 31 students [2].',hits),'')
 })
+
+
+import {makeCopy,mergeLibrary,validateCopy} from './backup.mjs'
+const backupDoc=(n,name='Guide')=>({id:String(n).padStart(36,'0'),name,pages:['A verified source sentence.']})
+const backupTurn=d=>({ids:[d.id],q:'What?',a:'A verified source sentence. [1]',hits:[{id:d.id,page:1,text:d.pages[0]}],kind:'quote',scope:'',starred:true})
+test('merge text copies without losing originals, existing history or large book progress',()=>{
+  const one=backupDoc(1),two=backupDoc(2),book={id:'3'.padStart(36,'0'),name:'Large.pdf',total:600,pdf:new Blob(['PDF'])}
+  const old={...one,pdf:new Blob(['original'])},turn={...backupTurn(one),starred:false}
+  const raw=makeCopy([one,two,book],[backupTurn(one),backupTurn(two),{...backupTurn(one),ids:[book.id]}])
+  assert.equal(raw.version,1)
+  assert.equal(raw.docs.length,2)
+  assert.equal(raw.turns.length,2)
+  const merged=mergeLibrary([old,book],[turn],raw)
+  assert.equal(merged.sources,1);assert.equal(merged.answers,1);assert.equal(merged.bookmarks,1)
+  assert.equal(merged.docs[0].pdf,old.pdf);assert.equal(merged.docs[1],book)
+  assert.equal(merged.turns[0].starred,true);assert.equal(turn.starred,false)
+  const repeated=mergeLibrary(merged.docs,merged.turns,raw)
+  assert.equal(repeated.sources+repeated.answers+repeated.bookmarks,0)
+})
+test('accept legacy text copies and reject invalid evidence, conflicts and over-capacity without mutation',()=>{
+  const one=backupDoc(1),turn=backupTurn(one),current=[one]
+  assert.equal(validateCopy({docs:[one],turns:[turn]}).turns.length,1)
+  assert.throws(()=>mergeLibrary(current,[],{docs:[{...one,name:'Conflict'}],turns:[]}),/conflict/)
+  assert.throws(()=>validateCopy({format:'atlas-text-library',version:2,docs:[one],turns:[]}),/format/)
+  assert.throws(()=>validateCopy({docs:[one],turns:[{...turn,hits:[{id:one.id,page:2,text:'wrong'}]}]}),/conversation/)
+  const full=Array.from({length:20},(_,i)=>backupDoc(i+10))
+  assert.throws(()=>mergeLibrary(full,[],makeCopy([one],[])),/room/)
+  assert.equal(full.length,20);assert.equal(current[0].name,'Guide')
+})
+
+test('preserve repeated identical exchanges while making a repeated import idempotent',()=>{
+  const doc=backupDoc(1),t=backupTurn(doc),raw=makeCopy([doc],[t,t])
+  const merged=mergeLibrary([doc],[t],raw)
+  assert.equal(merged.turns.length,2)
+  assert.equal(mergeLibrary(merged.docs,merged.turns,raw).answers,0)
+})
