@@ -361,6 +361,13 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),l
     assert p.locator('#matches button').count()==1
     p.click('#matches button')
     assert p.locator('#history article:first-child:focus').count()==1
+    if not p.is_visible('#exportStars'): p.click('#rail summary')
+    with p.expect_download() as export:
+        p.click('#exportStars')
+    assert export.value.suggested_filename=='atlas-bookmarks.txt'
+    notes=export.value.path().read_text().lower()
+    assert 'puncture' in notes and 'p. 1' in notes and 'what does it show?' not in notes
+    if p.is_visible('#exportStars'): p.click('#rail summary')
     # Force a second-tab conflict. The stale tab must keep the answer visible
     # without replacing the winning tab's saved chat.
     p.evaluate('''async()=>{
