@@ -122,3 +122,5 @@ body:has(#read:not([hidden])) .brand svg{width:20px}
 
 #matches button span,#matches button small{display:block;margin-top:6px;line-height:1.45;font-weight:400}
 #matches button small{font-size:.82em;opacity:.9;text-transform:none;letter-spacing:normal;color:inherit}
+
+#matches mark{background:#ffe1a1;color:#322619;border-radius:3px}

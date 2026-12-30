@@ -321,7 +321,12 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),l
     p.click('#findTurn')
     p.fill('#term','zzzzmissing')
     assert p.locator('#matches button').count()==0
+    p.fill('#term','flat   tyre')
+    assert p.locator('#matches button > mark').first.inner_text()=='flat tyre'
+    p.fill('#term','.*')
+    assert p.locator('#matches button').count()==0
     p.fill('#term','PUNCTURE')
+    assert p.locator('#matches button span mark').first.inner_text()=='puncture'
     assert 'puncture' in p.locator('#matches button span').first.inner_text().lower()
     assert 'Trail-Handbook.pdf · p. 1' in p.locator('#matches button small').first.inner_text()
     p.click('#matches button')

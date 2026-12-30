@@ -401,8 +401,17 @@ function card(t){
   return a
 }
 const exportNotes=(turns,name)=>save(name,turns.map(t=>[t.q,t.a,...t.hits.map((h,i)=>'['+(i+1)+'] '+docOf(h.id).name+' p. '+h.page+' — '+h.text)].join('\n')).join('\n\n'))
+// Treat the search as plain text, including punctuation and mathematical symbols.
+function markMatch(node,text,query){
+  node.replaceChildren()
+  const index=query?text.toLocaleLowerCase().indexOf(query):-1
+  if(index<0){node.textContent=text;return}
+  const mark=document.createElement('mark')
+  mark.textContent=text.slice(index,index+query.length)
+  node.append(text.slice(0,index),mark,text.slice(index+query.length))
+}
 function searchTurns(){
-  const query=$('term').value.trim().toLocaleLowerCase()
+  const query=$('term').value.trim().replace(/\s+/g,' ').toLocaleLowerCase()
   const page=$('citedPage')
   const results=$('matches')
   const matches=[]
@@ -419,7 +428,7 @@ function searchTurns(){
       (!book||String(hit.id)===book)&&(!page.value||hit.page===page.valueAsNumber))
     if((page.value||book)&&!citations.length)return
     if($('starOnly').checked&&turn.starred!==true)return
-    if(![turn.q,turn.a].some(value=>String(value).toLocaleLowerCase().includes(query)))return
+    if(![turn.q,turn.a].some(value=>String(value).replace(/\s+/g,' ').toLocaleLowerCase().includes(query)))return
     matches.push(turn)
     const item=button((index+1)+' · '+turn.q,()=>{
       $('turns').close()
@@ -429,11 +438,13 @@ function searchTurns(){
       article.focus({preventScroll:true})
       article.scrollIntoView({block:'start'})
     })
+    markMatch(item,(index+1)+' · '+turn.q.replace(/\s+/g,' '),query)
     const excerpt=document.createElement('span')
     const text=String(turn.a).replace(/\s+/g,' ').trim()
     const position=query?text.toLocaleLowerCase().indexOf(query):-1
     const start=Math.max(0,position-35)
-    excerpt.textContent=(start?'…':'')+text.slice(start,start+150)+(text.length>start+150?'…':'')
+    const end=start+Math.max(150,35+query.length)
+    markMatch(excerpt,(start?'…':'')+text.slice(start,end)+(text.length>end?'…':''),query)
     item.append(excerpt)
     const refs=[...new Set(citations.map(h=>(docOf(h.id)?.name||'Source')+' · p. '+h.page))]
     if(refs.length){
