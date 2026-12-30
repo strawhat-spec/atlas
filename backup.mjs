@@ -25,8 +25,10 @@ export function validateCopy(raw){
     if(!t||!Array.isArray(t.ids)||!t.ids.length||t.ids.length>3||new Set(t.ids).size!==t.ids.length||
       !t.ids.every(id=>byId.has(id))||!short(t.q,500)||!short(t.a,8000)||
       !Array.isArray(t.hits)||!t.hits.length||t.hits.length>6||
-      !t.hits.every(h=>h&&t.ids.includes(h.id)&&Number.isInteger(h.page)&&h.page>0&&
-        short(h.text,1000)&&h.text.trim()&&byId.get(h.id).pages[h.page-1]?.includes(h.text))||
+      !t.hits.some(h=>h?.text?.trim?.())||
+      !t.hits.every((h,i)=>h&&t.ids.includes(h.id)&&Number.isInteger(h.page)&&h.page>0&&
+        short(h.text,1000)&&byId.get(h.id).pages[h.page-1]?.includes(h.text)&&
+        (h.text.trim()||(h.text===''&&['answer','summary'].includes(t.kind)&&!t.a.includes('['+(i+1)+']'))))||
       (t.kind!==undefined&&!short(t.kind,30))||(t.scope!==undefined&&!short(t.scope,500))||
       (t.info!==undefined&&!short(t.info,1000))||(t.starred!==undefined&&typeof t.starred!=='boolean'))fail('Invalid conversation in copy.')
     const {ids,q,a,kind,scope,info,starred}=t
