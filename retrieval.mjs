@@ -124,6 +124,12 @@ export function supported(raw,hits){
     const groups=paragraph.matchAll(/([^\[\]]+?)((?:\[\d+\]\s*)+)/g)
     for(const [,statement,refs] of groups){
       const claims=measurements(statement)
+      // Dates, counts and decimals without units also need local evidence.
+      const literals=statement.match(/\d+(?:[.,]\d+)*/g)||[]
+      if(!literals.length)continue
+      const citedNumbers=new Set([...refs.matchAll(/\[(\d+)\]/g)]
+        .flatMap(m=>hits[Number(m[1])-1].text.match(/\d+(?:[.,]\d+)*/g)||[]))
+      if(literals.some(n=>!citedNumbers.has(n)))return ''
       if(!claims.length)continue
       const evidence=new Set([...refs.matchAll(/\[(\d+)\]/g)]
         .flatMap(m=>measurements(hits[Number(m[1])-1].text)))

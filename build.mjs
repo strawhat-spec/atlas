@@ -3,7 +3,7 @@ await rm('dist',{recursive:true,force:true})
 await mkdir('dist')
 for (const file of ['reader.mjs','long.mjs','retrieval.mjs','reader.css']) await copyFile(file,'dist/'+file)
 for (const name of ['index','library','read','privacy']) await copyFile('reader.html','dist/'+name+'.html')
-for(const file of ['pdf.mjs','pdf.worker.mjs']) await copyFile('node_modules/pdfjs-dist/build/'+file,'dist/'+file)
+for(const file of ['pdf.mjs','pdf.worker.mjs']) await copyFile('node_modules/pdfjs-dist/legacy/build/'+file,'dist/'+file)
 for(const dir of ['cmaps','standard_fonts','wasm'])await cp('node_modules/pdfjs-dist/'+dir,'dist/'+dir,{recursive:true})
 await copyFile('node_modules/pdfjs-dist/LICENSE','dist/pdfjs-license.txt')
 await writeFile('dist/_headers',`/*
