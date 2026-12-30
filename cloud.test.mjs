@@ -211,3 +211,15 @@ test('preserve repeated identical exchanges while making a repeated import idemp
   assert.equal(merged.turns.length,2)
   assert.equal(mergeLibrary(merged.docs,merged.turns,raw).answers,0)
 })
+
+test('round-trip uncited slots without renumbering evidence or allowing blank citations',()=>{
+  const d=backupDoc(1),base=backupTurn(d),hit=base.hits[0]
+  const empty={...hit,text:''}
+  const turn={...base,kind:'answer',a:d.pages[0]+' [2]',hits:[empty,hit]}
+  const restore=t=>validateCopy(makeCopy([d],[t])).turns[0]
+  assert.deepEqual(restore(turn).hits,[empty,hit])
+  assert.equal(mergeLibrary([d],[turn],makeCopy([d],[turn])).answers,0)
+  for(const hits of [[hit,empty],[empty,empty],[{...empty,page:9},hit],[empty,{...hit,text:'invented'}]]){
+    assert.throws(()=>restore({...turn,hits}),/conversation/)
+  }
+})
