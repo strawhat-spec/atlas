@@ -385,8 +385,13 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),l
     assert p.locator('#matches button').count()>=1
     p.check('#starOnly')
     assert p.locator('#matches button').count()==0
-    assert p.is_disabled('#saveMatches') and p.is_disabled('#savePages')
+    assert p.is_disabled('#saveMatches') and p.is_disabled('#savePages') and p.is_disabled('#studyIndex')
     p.fill('#citedPage','1')
+    with p.expect_download() as study:
+        p.click('#studyIndex')
+    notes=study.value.path().read_text().splitlines()
+    assert notes[:2]==['Trail-Handbook.pdf','p. 1'] and len(notes)==3,notes
+    assert notes[2].strip()=='1 · How can I fix a flat tyre?'
     with p.expect_download() as pages:
         p.click('#savePages')
     assert pages.value.path().read_text().strip()=='Trail-Handbook.pdf · p. 1'

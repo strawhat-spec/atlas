@@ -445,6 +445,9 @@ function searchTurns(){
   const results=$('matches')
   const matches=[]
   const pages=new Map()
+  const study=new Map()
+  $('studyIndex').disabled=true
+  $('studyIndex').onclick=null
   $('savePages').disabled=true
   $('savePages').onclick=null
   $('saveMatches').disabled=true
@@ -466,6 +469,10 @@ function searchTurns(){
     for(const hit of citations){
       if(!pages.has(hit.id))pages.set(hit.id,new Set())
       pages.get(hit.id).add(hit.page)
+      if(!study.has(hit.id))study.set(hit.id,new Map())
+      const byPage=study.get(hit.id)
+      if(!byPage.has(hit.page))byPage.set(hit.page,new Map())
+      byPage.get(hit.page).set(index,turn.q)
     }
     matches.push(turn)
     const item=button((index+1)+' · '+turn.q,()=>{
@@ -497,6 +504,19 @@ function searchTurns(){
     $('saveMatches').onclick=()=>exportNotes(matches,'atlas-matches.txt')
   }
   if(pages.size){
+    $('studyIndex').disabled=false
+    $('studyIndex').onclick=()=>{
+      const lines=[]
+      for(const [id,byPage] of study){
+        lines.push(docOf(id)?.name||'Source')
+        for(const [number,questions] of [...byPage].sort(([a],[b])=>a-b)){
+          lines.push('p. '+number)
+          for(const [i,q] of questions)lines.push('  '+(i+1)+' · '+q.replace(/\s+/g,' '))
+        }
+        lines.push('')
+      }
+      save('atlas-study-index.txt',lines.join('\n'))
+    }
     $('savePages').disabled=false
     $('savePages').onclick=()=>{
       const lines=Array.from(pages,([id,numbers])=>
