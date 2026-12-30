@@ -735,9 +735,14 @@ async function reader(){
   const report=[]
   function resetComparison(){
     exportStudy.hidden=true
+    coverage.textContent=""
     report.length=0
     $('evidenceGrid').replaceChildren()
   }
+  const coverage=el('p')
+  coverage.className='hint'
+  coverage.setAttribute('role','status')
+  $('evidenceGrid').before(coverage)
   $('compareSources').append(exportStudy)
   $('topic').oninput=resetComparison
   resetComparison()
@@ -746,26 +751,50 @@ async function reader(){
     const topic=$('topic').value.trim()
     const grid=$('evidenceGrid')
     if(!words(topic).length){grid.textContent='Enter a specific keyword.';return}
+    // Use the same normalization as retrieval, preserving the spelling for display.
+    const terms=new Map()
+    for(const token of topic.match(/[\p{L}\p{N}]+/gu)||[]){
+      const key=words(token)[0]
+      if(key&&!terms.has(key))terms.set(key,token)
+    }
+    let matchedFiles=0
     report.push('Research topic · '+topic)
     let count=0
     for(const doc of selected){
       report.push('',doc.name)
       const panel=el('div')
       panel.append(el('h3',doc.name))
-      const seen=new Set()
+      const seen=new Set(),found=new Set()
       for(const hit of rank([doc],topic)){
         const quoted=excerpt(hit,topic,'')
         if(!quoted.text||seen.has(quoted.page))continue
         seen.add(quoted.page)
         count++
         report.push('p. '+quoted.page+' · '+quoted.text)
-        panel.append(el('p',quoted.text),button('Open page '+quoted.page,()=>context(doc,quoted.page,quoted.text)))
+        const line=el('p')
+        let last=0
+        for(const m of quoted.text.matchAll(/[\p{L}\p{N}]+/gu)){
+          const key=words(m[0])[0]
+          if(!terms.has(key))continue
+          found.add(key)
+          line.append(quoted.text.slice(last,m.index),el('mark',m[0]))
+          last=m.index+m[0].length
+        }
+        line.append(quoted.text.slice(last))
+        panel.append(line,button('Open page '+quoted.page,()=>context(doc,quoted.page,quoted.text)))
         if(seen.size===2)break
       }
+      if(found.size)matchedFiles++
+      const missing=[...terms].filter(([key])=>!found.has(key)).map(([,word])=>word)
+      const detail=found.size+' of '+terms.size+' terms in excerpts'+(missing.length?' · Missing: '+missing.join(', '):'')
+      panel.querySelector('h3').after(el('small',detail))
+      report.push(detail)
       if(!seen.size)panel.append(el('p','No matching passage.'))
       if(!seen.size)report.push('No matching passage.')
       grid.append(panel)
     }
+    coverage.textContent=matchedFiles+' of '+selected.length+' files have keyword matches in the displayed excerpts.'
+    report.splice(1,0,coverage.textContent)
     exportStudy.hidden=!count
   })
   $('chapters').onclick=guard(async()=>{
