@@ -221,7 +221,19 @@ function library(){
       box.checked=picked.has(d.id)
       box.onchange=()=>{if(box.checked)picked.add(d.id);else picked.delete(d.id);sync()}
       if(!d.total&&!counts.has(d.id))counts.set(d.id,d.pages.reduce((n,page)=>n+page.length,0))
-      label.append(box,' '+d.name,el('span',d.total?d.total.toLocaleString('en-US')+' pages · Open to resume':d.pages.length+' pages · '+counts.get(d.id)+' characters'))
+      const info=el('span')
+      if(d.total){
+        // Count checkpoints without loading page text, PDF data or OCR boxes.
+        info.textContent='Checking saved progress…'
+        const pages=db.transaction('pages').objectStore('pages').count(pageRange(d.id))
+        pages.onsuccess=()=>{
+          const n=pages.result
+          info.textContent=n.toLocaleString('en-US')+' / '+d.total.toLocaleString('en-US')+
+            ' pages indexed · '+(n===d.total?'Ready to read':n?'Open to resume':'Open to start')
+        }
+        pages.onerror=()=>{info.textContent='Progress unavailable · Open to check'}
+      }else info.textContent=d.pages.length+' pages · '+counts.get(d.id)+' characters'
+      label.append(box,' '+d.name,info)
       row.className='book'
       row.append(label,button('Read',()=>openDocs([d])),button('Remove',async()=>{
         if(!confirm('Remove this source and its conversations?'))return
