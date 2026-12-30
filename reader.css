@@ -118,3 +118,4 @@ body:has(#read:not([hidden])) .brand svg{width:20px}
 
 .bookmark{display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer;padding:8px 0;width:fit-content;color:var(--muted)}
 .bookmark input{width:17px;height:17px;margin:0}.bookmark:has(:checked){color:var(--ink);font-weight:600}
+#citedBook{display:block;max-width:100%;width:100%;font:inherit;background:#fffefa;color:var(--ink);border:1px solid var(--line);padding:10px;margin:4px 0 10px}
