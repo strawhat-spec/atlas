@@ -400,10 +400,14 @@ function card(t){
   a.append(label)
   return a
 }
+const exportNotes=(turns,name)=>save(name,turns.map(t=>[t.q,t.a,...t.hits.map((h,i)=>'['+(i+1)+'] '+docOf(h.id).name+' p. '+h.page+' — '+h.text)].join('\n')).join('\n\n'))
 function searchTurns(){
   const query=$('term').value.trim().toLocaleLowerCase()
   const page=$('citedPage')
   const results=$('matches')
+  const matches=[]
+  $('saveMatches').disabled=true
+  $('saveMatches').onclick=null
   results.replaceChildren()
   if(!page.validity.valid){
     $('matchCount').textContent='Enter a whole page number starting at 1.'
@@ -415,6 +419,7 @@ function searchTurns(){
       (!book||String(hit.id)===book)&&(!page.value||hit.page===page.valueAsNumber)))return
     if($('starOnly').checked&&turn.starred!==true)return
     if(![turn.q,turn.a].some(value=>String(value).toLocaleLowerCase().includes(query)))return
+    matches.push(turn)
     results.prepend(button((index+1)+' · '+turn.q,()=>{
       $('turns').close()
       const article=$('history').children[index]
@@ -424,6 +429,10 @@ function searchTurns(){
       article.scrollIntoView({block:'start'})
     }))
   })
+  if(matches.length){
+    $('saveMatches').disabled=false
+    $('saveMatches').onclick=()=>exportNotes(matches,'atlas-matches.txt')
+  }
   const count=results.childElementCount
   $('matchCount').textContent=count+' of '+current().length+' answers'
   if(!results.childElementCount)results.textContent='No matching questions or answers.'
@@ -678,7 +687,6 @@ async function reader(){
     }
     exportNotes(marked,'atlas-bookmarks.txt')
   }
-  const exportNotes=(turns,name)=>save(name,turns.map(t=>[t.q,t.a,...t.hits.map((h,i)=>'['+(i+1)+'] '+docOf(h.id).name+' p. '+h.page+' — '+h.text)].join('\n')).join('\n\n'))
   $('clear').onclick=guard(async()=>{
     if(confirm('Clear the conversation for this selection?')){
       const remove=current()
