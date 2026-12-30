@@ -198,14 +198,30 @@ function save(name,text){
   setTimeout(()=>URL.revokeObjectURL(a.href),5000)
 }
 function library(){
+  const books=new Map(docs.map(d=>[d.id,d]))
+  const counts=new Map()
+  const clear=button('Clear selection',()=>{picked.clear();draw()})
+  clear.className='paper'
+  $('items').before(clear)
+  function sync(){
+    const large=Array.from(picked).some(id=>books.get(id)?.total)
+    for(const box of $('items').querySelectorAll('input[type=checkbox]')){
+      box.disabled=!box.checked&&(picked.size>=3||large||(picked.size>0&&books.get(box.value)?.total>0))
+    }
+    clear.disabled=$('open').disabled=!picked.size
+    $('open').textContent=picked.size?'Open selection ('+picked.size+') →':'Open selection →'
+  }
   function draw(){
     $('items').replaceChildren()
-    for(const d of docs.filter(d=>d.name.toLowerCase().includes($('filter').value.toLowerCase()))){
+    const term=$('filter').value.trim().toLowerCase()
+    for(const d of docs.filter(d=>d.name.toLowerCase().includes(term))){
       const row=el('div'),label=el('label'),box=el('input')
       box.type='checkbox'
+      box.value=d.id
       box.checked=picked.has(d.id)
-      box.onchange=()=>{if(box.checked)picked.add(d.id);else picked.delete(d.id)}
-      label.append(box,' '+d.name,el('span',d.total?d.total.toLocaleString('en-US')+' pages · Open to resume':d.pages.length+' pages · '+d.pages.join('').length+' characters'))
+      box.onchange=()=>{if(box.checked)picked.add(d.id);else picked.delete(d.id);sync()}
+      if(!d.total&&!counts.has(d.id))counts.set(d.id,d.pages.reduce((n,page)=>n+page.length,0))
+      label.append(box,' '+d.name,el('span',d.total?d.total.toLocaleString('en-US')+' pages · Open to resume':d.pages.length+' pages · '+counts.get(d.id)+' characters'))
       row.className='book'
       row.append(label,button('Read',()=>openDocs([d])),button('Remove',async()=>{
         if(!confirm('Remove this source and its conversations?'))return
@@ -216,6 +232,7 @@ function library(){
       }))
       $('items').append(row)
     }
+    sync()
     if(!$('items').childElementCount)$('items').append(el('p',docs.length?'No titles match.':'Your library is empty. Use Import to add a source.'))
   }
   draw()

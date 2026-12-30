@@ -164,6 +164,14 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),l
     p.click('details a[href="/library"]')
     p.wait_for_selector('.book')
     assert p.locator('.book').count()==3
+    assert p.is_disabled('#open')
+    p.locator('.book input').first.check()
+    p.fill('#filter','   no such book   ')
+    assert '(1)' in p.inner_text('#open')
+    p.get_by_role('button',name='Clear selection',exact=True).click()
+    assert p.is_disabled('#open')
+    p.fill('#filter','')
+    assert p.locator('.book input:checked').count()==0
     for box in p.locator('.book input').all():
         box.check()
     p.click('#open')
