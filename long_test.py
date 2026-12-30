@@ -78,6 +78,7 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),l
     assert 'Maple' in p.inner_text('mark')
     p.keyboard.press('Escape')
     p.goto('http://127.0.0.1:'+str(server.server_port)+'/library')
+    p.locator('#items').filter(has_text=f'{count:,} / {count:,} pages indexed · Ready to read').wait_for()
     p.on('dialog',lambda d:d.accept())
     p.click('#items button:text("Remove")')
     p.wait_for_selector('#items p')
