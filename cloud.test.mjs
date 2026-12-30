@@ -167,3 +167,11 @@ test('a short chapter fallback keeps context even when the match is last',()=>{
   assert.equal(studyExtract(hits,'Summarise the main points.').length,3)
   assert.equal(studyExtract(hits,'What happens in fog?').length,3)
 })
+
+test('prevent borrowing years and counts from a different citation',async()=>{
+  const {supported}=await import('./retrieval.mjs')
+  const hits=[{text:'Alpha opened in 2017 with 13 students.'},{text:'Beta opened in 2024 with 31 students.'}]
+  assert.ok(supported('Alpha opened in 2017 with 13 students [1]. Beta opened in 2024 with 31 students [2].',hits))
+  for(const claim of ['Alpha opened in 2024','Alpha opened with 31 students'])
+    assert.equal(supported(claim+' [1]. Beta opened in 2024 with 31 students [2].',hits),'')
+})
