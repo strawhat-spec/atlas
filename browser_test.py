@@ -377,8 +377,11 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),l
     assert p.locator('#matches button').count()>=1
     p.check('#starOnly')
     assert p.locator('#matches button').count()==0
-    assert p.is_disabled('#saveMatches')
+    assert p.is_disabled('#saveMatches') and p.is_disabled('#savePages')
     p.fill('#citedPage','1')
+    with p.expect_download() as pages:
+        p.click('#savePages')
+    assert pages.value.path().read_text().strip()=='Trail-Handbook.pdf · p. 1'
     with p.expect_download() as matched:
         p.click('#saveMatches')
     assert matched.value.suggested_filename=='atlas-matches.txt'
