@@ -48,7 +48,13 @@
 <button type="button" class="paper" id="priority">Read first</button>
 <span>Chat searches indexed pages only. Keep this tab open or resume from Library. Enter a page to prioritize or view it.</span>
 </div>
+<dialog id="compareSources" aria-label="Compare sources">
+<form method="dialog"><button class="paper">Close ×</button></form>
+<h2>Compare sources</h2><p class="hint">Local keyword matches in each attached document. No question or text is sent to the cloud.</p>
+<form id="compareForm"><input id="topic" required maxlength="350" aria-label="Research topic" placeholder="Enter a research topic"><button>Compare</button></form>
+<div id="evidenceGrid" aria-live="polite"></div></dialog>
 <div id="tools">
+<button id="compareOpen" class="paper" hidden>Compare sources</button>
 <button class="paper" id="chapters">Chapters</button>
 <button id="hybrid" class="paper" aria-pressed="false" title="Local meaning and keyword search. Downloads about 34 MB on first use.">Hybrid search</button>
 <button id="memory" class="paper" aria-pressed="true">Memory on</button>

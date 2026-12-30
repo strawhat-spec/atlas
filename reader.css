@@ -124,3 +124,10 @@ body:has(#read:not([hidden])) .brand svg{width:20px}
 #matches button small{font-size:.82em;opacity:.9;text-transform:none;letter-spacing:normal;color:inherit}
 
 #matches mark{background:#ffe1a1;color:#322619;border-radius:3px}
+
+#compareSources{width:min(94vw,960px)}
+#compareForm{display:flex;gap:8px;flex-wrap:wrap}
+#topic{flex:1;min-width:0}
+#evidenceGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:18px;margin-top:20px}
+#evidenceGrid>div{border-top:2px solid currentColor;overflow-wrap:anywhere;min-width:0}
+#evidenceGrid p{line-height:1.6}

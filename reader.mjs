@@ -726,6 +726,31 @@ async function reader(){
   })
   historyList();mode(false)
   $('chapters').hidden=selected.length!==1
+  $('compareOpen').hidden=selected.length<2||!!book
+  $('compareOpen').onclick=()=>{
+    $('compareSources').showModal()
+    $('topic').focus()
+  }
+  $('compareForm').onsubmit=guard(()=>{
+    const topic=$('topic').value.trim()
+    const grid=$('evidenceGrid')
+    if(!words(topic).length){grid.textContent='Enter a specific keyword.';return}
+    grid.replaceChildren()
+    for(const doc of selected){
+      const panel=el('div')
+      panel.append(el('h3',doc.name))
+      const seen=new Set()
+      for(const hit of rank([doc],topic)){
+        const quoted=excerpt(hit,topic,'')
+        if(!quoted.text||seen.has(quoted.page))continue
+        seen.add(quoted.page)
+        panel.append(el('p',quoted.text),button('Open page '+quoted.page,()=>context(doc,quoted.page,quoted.text)))
+        if(seen.size===2)break
+      }
+      if(!seen.size)panel.append(el('p','No matching passage.'))
+      grid.append(panel)
+    }
+  })
   $('chapters').onclick=guard(async()=>{
     const root=$('sections')
     function choose(c){
