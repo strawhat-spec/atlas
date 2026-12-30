@@ -2,6 +2,14 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import worker from './worker.mjs'
 import {cited,rank,streamAnswer} from './retrieval.mjs'
+test('keep measurements paired with their source units',async()=>{
+  const {supported}=await import('./retrieval.mjs')
+  const hits=[{text:'The survey covered 12 km in 3 days. The response fell by 8 percent.'}]
+  assert.ok(supported('The survey covered 12km in 3 days. [1]',hits))
+  assert.ok(supported('The response fell by 8%. [1]',hits))
+  for(const value of ['3 km in 12 days','12 mm','12%','−12 km'])
+    assert.equal(supported('The survey covered '+value+'. [1]',hits),'')
+})
 const base='https://atlas.example'
 const data={question:'When?',previous:'',passages:['On Tuesday.'],consent:true}
 const good={limit:async()=>({success:true})}
