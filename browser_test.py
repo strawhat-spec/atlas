@@ -366,7 +366,13 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),l
     assert p.locator('#matches button').count()>=1
     p.check('#starOnly')
     assert p.locator('#matches button').count()==0
+    assert p.is_disabled('#saveMatches')
     p.fill('#citedPage','1')
+    with p.expect_download() as matched:
+        p.click('#saveMatches')
+    assert matched.value.suggested_filename=='atlas-matches.txt'
+    text=matched.value.path().read_text().lower()
+    assert 'puncture' in text and 'p. 1' in text and 'what does it show?' not in text
     assert '1 of 4' in p.inner_text('#matchCount')
     assert p.locator('#matches button').count()==1
     p.click('#matches button')
