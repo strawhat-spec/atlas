@@ -10,6 +10,13 @@ test('keep measurements paired with their source units',async()=>{
   for(const value of ['3 km in 12 days','12 mm','12%','−12 km'])
     assert.equal(supported('The survey covered '+value+'. [1]',hits),'')
 })
+test('separate measurements by citation group within one paragraph',async()=>{
+  const {supported}=await import('./retrieval.mjs')
+  const hits=[{text:'The first trail measures 12 km.'},{text:'The second trail measures 3 km.'}]
+  assert.equal(supported('The first trail measures 3 km. [1] The second trail measures 12 km. [2]',hits),'')
+  assert.ok(supported('The first trail measures 12 km. [1] The second trail measures 3 km. [2]',hits))
+  assert.ok(supported('The first trail measures 12 km and 3 km. [1, 2]',hits))
+})
 const base='https://atlas.example'
 const data={question:'When?',previous:'',passages:['On Tuesday.'],consent:true}
 const good={limit:async()=>({success:true})}
