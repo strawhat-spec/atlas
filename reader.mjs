@@ -735,6 +735,9 @@ async function reader(){
   const report=[]
   function resetComparison(){
     exportStudy.hidden=true
+    indexPanel.hidden=true
+    indexPanel.open=false
+    indexPanel.replaceChildren()
     coverage.textContent=""
     report.length=0
     $('evidenceGrid').replaceChildren()
@@ -742,7 +745,8 @@ async function reader(){
   const coverage=el('p')
   coverage.className='hint'
   coverage.setAttribute('role','status')
-  $('evidenceGrid').before(coverage)
+  const indexPanel=el('details')
+  $('evidenceGrid').before(coverage,indexPanel)
   $('compareSources').append(exportStudy)
   $('topic').oninput=resetComparison
   resetComparison()
@@ -757,6 +761,7 @@ async function reader(){
       const key=words(token)[0]
       if(key&&!terms.has(key))terms.set(key,token)
     }
+    const sources=new Map([...terms.keys()].map(key=>[key,[]]))
     let matchedFiles=0
     report.push('Research topic · '+topic)
     let count=0
@@ -785,6 +790,7 @@ async function reader(){
         if(seen.size===2)break
       }
       if(found.size)matchedFiles++
+      for(const key of found)sources.get(key).push({panel,name:doc.name})
       const missing=[...terms].filter(([key])=>!found.has(key)).map(([,word])=>word)
       const detail=found.size+' of '+terms.size+' terms in excerpts'+(missing.length?' · Missing: '+missing.join(', '):'')
       panel.querySelector('h3').after(el('small',detail))
@@ -795,6 +801,24 @@ async function reader(){
     }
     coverage.textContent=matchedFiles+' of '+selected.length+' files have keyword matches in the displayed excerpts.'
     report.splice(1,0,coverage.textContent)
+    if(count){
+      indexPanel.hidden=false
+      indexPanel.append(el('summary','Find sources by term'))
+      report.push('','Term index · displayed excerpts only')
+      for(const [key,label] of terms){
+        const files=sources.get(key)
+        const row=el('p',label+' · '+files.length+' of '+selected.length+' files ')
+        for(const {panel,name} of files){
+          row.append(button(name,()=>{
+            panel.tabIndex=-1
+            panel.focus()
+            panel.scrollIntoView({block:'nearest'})
+          }))
+        }
+        indexPanel.append(row)
+        report.push(label+' — '+(files.map(f=>f.name).join(', ')||'No match'))
+      }
+    }
     exportStudy.hidden=!count
   })
   $('chapters').onclick=guard(async()=>{

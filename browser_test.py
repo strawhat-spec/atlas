@@ -158,10 +158,17 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),l
     assert 'Missing: compass' in p.text_content('#evidenceGrid')
     assert p.locator('#evidenceGrid mark').count()>=3
     assert '2 of 2 files' in p.inner_text('#compareSources')
+    p.click('summary:text("Find sources by term")')
+    source=p.locator('details p').filter(has_text='compass · 1 of 2 files')
+    assert source.locator('button').all_text_contents()==['Workshop guide.pdf']
+    source.locator('button').click()
+    assert 'Workshop guide.pdf' in p.inner_text('#evidenceGrid>div:focus')
     with p.expect_download() as annotated:
         p.click('button:text("Download comparison")')
     assert 'Missing: compass' in annotated.value.path().read_text()
+    assert 'compass — Workshop guide.pdf' in annotated.value.path().read_text()
     p.fill('#topic','nonsensezz')
+    assert p.get_by_text('Find sources by term').count()==0
     p.press('#topic','Enter')
     assert p.is_hidden('button:text("Download comparison")')
     p.fill('#topic','compass')
