@@ -118,7 +118,17 @@ function measurements(text){
 export function supported(raw,hits){
   const answer=grounded(raw,hits)
   if(!answer)return ''
+  // Keep adjacent references together. Never borrow a measurement from
+  // another independently cited statement in the same paragraph.
   for(const paragraph of answer.split(/\n+/)){
+    const groups=paragraph.matchAll(/([^\[\]]+?)((?:\[\d+\]\s*)+)/g)
+    for(const [,statement,refs] of groups){
+      const claims=measurements(statement)
+      if(!claims.length)continue
+      const evidence=new Set([...refs.matchAll(/\[(\d+)\]/g)]
+        .flatMap(m=>measurements(hits[Number(m[1])-1].text)))
+      if(claims.some(q=>!evidence.has(q)))return ''
+    }
     const sources=[...paragraph.matchAll(/\[(\d+)\]/g)].map(m=>hits[Number(m[1])-1].text)
     const claim=paragraph.replace(/\[\d+\]/g,'').trim()
     const terms=new Set(words(claim))
