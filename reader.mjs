@@ -380,6 +380,24 @@ function card(t){
       a.append(button('['+(i+1)+'] '+d.name+' · p. '+h.page,()=>context(d,h.page,h.text)))
     }
   })
+  const star=el('input'),label=el('label')
+  star.type='checkbox'
+  star.checked=t.starred===true
+  label.className='bookmark'
+  label.append(star,' Bookmark answer')
+  star.onchange=guard(async()=>{
+    const previous=t.starred===true
+    star.disabled=true
+    try{
+      if($('ask').disabled)throw Error('Finish the current answer before bookmarking.')
+      t.starred=star.checked
+      await shelf(true,true)
+    }catch(error){
+      star.checked=t.starred=previous
+      throw error
+    }finally{star.disabled=false}
+  })
+  a.append(label)
   return a
 }
 function searchTurns(){
@@ -387,6 +405,7 @@ function searchTurns(){
   const results=$('matches')
   results.replaceChildren()
   current().forEach((turn,index)=>{
+    if($('starOnly').checked&&turn.starred!==true)return
     if(![turn.q,turn.a].some(value=>String(value).toLocaleLowerCase().includes(query)))return
     results.prepend(button((index+1)+' · '+turn.q,()=>{
       $('turns').close()
@@ -401,11 +420,13 @@ function searchTurns(){
 }
 $('findTurn').onclick=()=>{
   $('findTurn').closest('details').open=false
+  $('starOnly').checked=false
   $('term').value=''
   searchTurns()
   $('turns').showModal()
   $('term').focus()
 }
+$('starOnly').onchange=searchTurns
 $('term').oninput=searchTurns
 function historyList(){
   if($('turns').open)searchTurns()

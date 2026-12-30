@@ -115,3 +115,6 @@ body:has(#read:not([hidden])) .brand svg{width:20px}
 #read .answer p code{background:#e4ebe6;padding:2px 5px;border-radius:4px}
 #read .answer .katex{display:inline-block;max-width:100%;overflow:auto;vertical-align:middle}
 #read .answer .katex-display{display:block;overflow:auto;padding:12px}
+
+.bookmark{display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer;padding:8px 0;width:fit-content;color:var(--muted)}
+.bookmark input{width:17px;height:17px;margin:0}.bookmark:has(:checked){color:var(--ink);font-weight:600}
