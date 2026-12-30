@@ -415,6 +415,9 @@ function searchTurns(){
   const page=$('citedPage')
   const results=$('matches')
   const matches=[]
+  const pages=new Map()
+  $('savePages').disabled=true
+  $('savePages').onclick=null
   $('saveMatches').disabled=true
   $('saveMatches').onclick=null
   results.replaceChildren()
@@ -431,6 +434,10 @@ function searchTurns(){
     if($('starOnly').checked&&turn.starred!==true)return
     const fields=scope==='all'?[turn.q,turn.a]:[turn[scope]]
     if(!fields.some(value=>String(value).replace(/\s+/g,' ').toLocaleLowerCase().includes(query)))return
+    for(const hit of citations){
+      if(!pages.has(hit.id))pages.set(hit.id,new Set())
+      pages.get(hit.id).add(hit.page)
+    }
     matches.push(turn)
     const item=button((index+1)+' · '+turn.q,()=>{
       $('turns').close()
@@ -459,6 +466,14 @@ function searchTurns(){
   if(matches.length){
     $('saveMatches').disabled=false
     $('saveMatches').onclick=()=>exportNotes(matches,'atlas-matches.txt')
+  }
+  if(pages.size){
+    $('savePages').disabled=false
+    $('savePages').onclick=()=>{
+      const lines=Array.from(pages,([id,numbers])=>
+        (docOf(id)?.name||'Source')+' · '+Array.from(numbers).sort((a,b)=>a-b).map(n=>'p. '+n).join(', '))
+      save('atlas-cited-pages.txt',lines.join('\n'))
+    }
   }
   const count=results.childElementCount
   $('matchCount').textContent=count+' of '+current().length+' answers'
