@@ -152,6 +152,15 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),l
     study=comparison.value.path().read_text()
     assert 'Workshop guide.pdf' in study and 'Extra.txt' in study
     assert 'p. 2' in study and 'Bring a map too.' in study and 'registration' not in study
+    p.fill('#topic','bring compass')
+    p.press('#topic','Enter')
+    assert '2 of 2 terms' in p.text_content('#evidenceGrid')
+    assert 'Missing: compass' in p.text_content('#evidenceGrid')
+    assert p.locator('#evidenceGrid mark').count()>=3
+    assert '2 of 2 files' in p.inner_text('#compareSources')
+    with p.expect_download() as annotated:
+        p.click('button:text("Download comparison")')
+    assert 'Missing: compass' in annotated.value.path().read_text()
     p.fill('#topic','nonsensezz')
     p.press('#topic','Enter')
     assert p.is_hidden('button:text("Download comparison")')
