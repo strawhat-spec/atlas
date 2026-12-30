@@ -147,6 +147,14 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),l
     p.wait_for_selector('#evidenceGrid button')
     assert p.locator('#evidenceGrid>div').count()==2
     assert 'map' in p.inner_text('#evidenceGrid') and 'compass' in p.inner_text('#evidenceGrid')
+    with p.expect_download() as comparison:
+        p.click('button:text("Download comparison")')
+    study=comparison.value.path().read_text()
+    assert 'Workshop guide.pdf' in study and 'Extra.txt' in study
+    assert 'p. 2' in study and 'Bring a map too.' in study and 'registration' not in study
+    p.fill('#topic','nonsensezz')
+    p.press('#topic','Enter')
+    assert p.is_hidden('button:text("Download comparison")')
     p.fill('#topic','compass')
     p.press('#topic','Enter')
     p.wait_for_selector('#evidenceGrid p:text("No matching passage")')
