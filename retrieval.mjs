@@ -109,6 +109,12 @@ export function grounded(raw,hits){
 
 // Reject missing evidence and numbers absent from the cited passages.
 // Lexical checks cannot prove entailment. Keep the source accessible.
+// A number by itself cannot support a different unit or sign.
+function measurements(text){
+  const tokens=text.normalize('NFKC').replaceAll('−','-').toLowerCase()
+    .match(/[+-]?\d+(?:[.,]\d+)*\s*(?:%|percent(?:age)?\b|(?:km|cm|mm|mg|kg|ml|ms|gb|mb|kb|hz|mhz|ghz|kw|years?|months?|weeks?|days?|hours?|minutes?|seconds?)\b)/gu)||[]
+  return tokens.map(x=>x.replace(/\s/g,'').replace(/percent(age)?$/,'%').replace(/(year|month|week|day|hour|minute|second)s$/,'$1').replace(/^\+/, ''))
+}
 export function supported(raw,hits){
   const answer=grounded(raw,hits)
   if(!answer)return ''
@@ -119,6 +125,8 @@ export function supported(raw,hits){
     if(!sources.every(s=>words(s).some(w=>terms.has(w))))return ''
     const numbers=new Set(sources.join(' ').match(/\d+(?:[.,]\d+)*/g))
     if((claim.match(/\d+(?:[.,]\d+)*/g)||[]).some(n=>!numbers.has(n)))return ''
+    const quantities=new Set(sources.flatMap(measurements))
+    if(measurements(claim).some(value=>!quantities.has(value)))return ''
     const evidence=new Set(words(sources.join(' ')))
     const overlap=[...terms].filter(w=>evidence.has(w)).length
     if(overlap<Math.min(3,Math.ceil(terms.size*.4)))return ''
