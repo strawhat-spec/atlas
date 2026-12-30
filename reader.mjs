@@ -410,7 +410,9 @@ function searchTurns(){
     return
   }
   current().forEach((turn,index)=>{
-    if(page.value&&!turn.hits.some(hit=>hit.page===page.valueAsNumber))return
+    const book=$('citedBook').value
+    if((page.value||book)&&!turn.hits.some(hit=>
+      (!book||String(hit.id)===book)&&(!page.value||hit.page===page.valueAsNumber)))return
     if($('starOnly').checked&&turn.starred!==true)return
     if(![turn.q,turn.a].some(value=>String(value).toLocaleLowerCase().includes(query)))return
     results.prepend(button((index+1)+' · '+turn.q,()=>{
@@ -428,6 +430,7 @@ function searchTurns(){
 }
 $('findTurn').onclick=()=>{
   $('findTurn').closest('details').open=false
+  $('citedBook').replaceChildren(new Option('All open PDFs',''),...selected.map(d=>new Option(d.name,d.id)))
   $('citedPage').value=''
   $('starOnly').checked=false
   $('term').value=''
@@ -435,7 +438,7 @@ $('findTurn').onclick=()=>{
   $('turns').showModal()
   $('term').focus()
 }
-$('starOnly').onchange=searchTurns
+$('citedBook').onchange=$('starOnly').onchange=searchTurns
 $('term').oninput=$('citedPage').oninput=searchTurns
 function historyList(){
   if($('turns').open)searchTurns()

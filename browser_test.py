@@ -357,6 +357,9 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),l
     p.locator(saved).wait_for(state='visible')
     p.click('#rail summary')
     p.click('#findTurn')
+    assert p.locator('#citedBook option').count()==2
+    p.select_option('#citedBook',label='Trail-Handbook.pdf')
+    assert p.locator('#matches button').count()==4
     p.fill('#citedPage','0')
     assert 'whole page' in p.inner_text('#matchCount')
     p.fill('#citedPage','2')
