@@ -656,7 +656,17 @@ async function reader(){
   $('exact').onclick=()=>{status('');mode($('exact').getAttribute('aria-pressed')!=='true')}
   $('summary').onclick=()=>{status('');mode(false,$('summary').getAttribute('aria-pressed')!=='true');$('question').focus()}
   document.addEventListener('click',e=>{if(!e.target.closest('summary'))document.querySelector('details').open=false})
-  $('export').onclick=()=>save('atlas-notes.txt',current().map(t=>[t.q,t.a,...t.hits.map((h,i)=>'['+(i+1)+'] '+docOf(h.id).name+' p. '+h.page+' — '+h.text)].join('\n')).join('\n\n'))
+  $('export').onclick=()=>exportNotes(current(),'atlas-notes.txt')
+  $('exportStars').onclick=()=>{
+    const marked=current().filter(t=>t.starred===true)
+    if(!marked.length){
+      $('rail').querySelector('details').open=false
+      status('Bookmark an answer before exporting.')
+      return
+    }
+    exportNotes(marked,'atlas-bookmarks.txt')
+  }
+  const exportNotes=(turns,name)=>save(name,turns.map(t=>[t.q,t.a,...t.hits.map((h,i)=>'['+(i+1)+'] '+docOf(h.id).name+' p. '+h.page+' — '+h.text)].join('\n')).join('\n\n'))
   $('clear').onclick=guard(async()=>{
     if(confirm('Clear the conversation for this selection?')){
       const remove=current()
