@@ -189,6 +189,10 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),l
         p.click('#backup')
     data=dl.value.path()
     p.on('dialog',lambda d:d.accept())
+    before=p.locator('.book').count()
+    p.set_input_files('#restore',data)
+    p.wait_for_selector('#status:text("already in your library")')
+    assert p.locator('.book').count()==before
     p.click('#erase')
     p.wait_for_selector('#items p')
     p.set_input_files('#restore',data)

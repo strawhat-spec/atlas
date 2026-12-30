@@ -1,4 +1,5 @@
 import {answerBody} from './answers.mjs'
+import {makeCopy,mergeLibrary} from './backup.mjs'
 import {recall,chapters,search,release,semanticLine} from './research.mjs'
 let chapter=null
 import {inspect,openPDF,bindBook,readPage,pageRange,searchBook} from './long.mjs'
@@ -192,7 +193,7 @@ function imports(){
 }
 function save(name,text){
   const a=el('a')
-  a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}))
+  a.href=URL.createObjectURL(text instanceof Blob?text:new Blob([text],{type:'text/plain;charset=utf-8'}))
   a.download=name
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),5000)
@@ -235,7 +236,9 @@ function library(){
       }else info.textContent=d.pages.length+' pages · '+counts.get(d.id)+' characters'
       label.append(box,' '+d.name,info)
       row.className='book'
-      row.append(label,button('Read',()=>openDocs([d])),button('Remove',async()=>{
+      row.append(label,button('Read',()=>openDocs([d])))
+      if(d.pdf instanceof Blob)row.append(button('Save original PDF',()=>save(d.name,d.pdf)))
+      row.append(button('Remove',async()=>{
         if(!confirm('Remove this source and its conversations?'))return
         docs=docs.filter(x=>x.id!==d.id)
         turns=turns.filter(x=>!x.ids.includes(d.id))
@@ -250,22 +253,24 @@ function library(){
   draw()
   $('filter').oninput=draw
   $('open').onclick=guard(()=>openDocs(docs.filter(d=>picked.has(d.id))))
-  $('backup').onclick=()=>save('atlas-library.json',JSON.stringify({docs:docs.filter(d=>!d.total).map(({id,name,pages})=>({id,name,pages})),turns:turns.filter(t=>!t.ids.some(id=>docs.some(d=>d.total&&d.id===id)))}))
-  $('recover').onclick=()=>$('restore').click()
+  $('backup').onclick=guard(async()=>{
+    await shelf()
+    const copy=makeCopy(docs,turns)
+    if(!copy.docs.length)throw Error('No text sources to back up. Save original PDFs separately.')
+    save('atlas-library.json',JSON.stringify(copy))
+    status('Saved '+copy.docs.length+' text sources and '+copy.turns.length+' answers. Original PDFs and large-book progress are not included.')
+  })
+  $('recover').onclick=()=>{$('restore').value='';$('restore').click()}
   $('restore').onchange=guard(async()=>{
     const file=$('restore').files[0]
     if(!file||file.size>32*1024*1024)throw Error('Choose an ATLAS copy up to 32 MB.')
-    const copy=JSON.parse(await file.text())
-    checkDocs(copy.docs)
-    copy.docs=copy.docs.map(({id,name,pages})=>({id,name,pages}))
-    if(!Array.isArray(copy.turns)||copy.turns.length>120)throw Error('Invalid history.')
-    for(const t of copy.turns){
-      if(!Array.isArray(t.ids)||!t.ids.length||t.ids.length>3||!t.ids.every(id=>copy.docs.some(d=>d.id===id))||
-        typeof t.q!=='string'||typeof t.a!=='string'||t.q.length>500||t.a.length>8000||
-        !Array.isArray(t.hits)||!t.hits.length||t.hits.length>6||!t.hits.every(h=>t.ids.includes(h.id)&&Number.isInteger(h.page)&&
-        typeof h.text==='string'&&h.text.length<=1000&&copy.docs.find(d=>d.id===h.id).pages[h.page-1]?.includes(h.text)))throw Error('Invalid conversation.')
-    }
-    if(confirm('Replace the current library, including all large PDFs and progress, with this copy?')){docs=copy.docs;turns=copy.turns;await shelf(true);location.reload()}
+    const next=mergeLibrary(docs,turns,JSON.parse(await file.text()))
+    if(!next.sources&&!next.answers&&!next.bookmarks){status('This copy is already in your library. Nothing changed.');return}
+    if(!confirm('Add '+next.sources+' sources and '+next.answers+' answers to your library? Existing data will be kept.'))return
+    const previous={docs,turns}
+    docs=next.docs;turns=next.turns
+    try{await shelf(true)}catch(e){docs=previous.docs;turns=previous.turns;throw e}
+    location.reload()
   })
   $('erase').onclick=guard(async()=>{if(confirm('Erase all local sources and conversations?')){docs=[];turns=[];await shelf(true);location.reload()}})
 }
