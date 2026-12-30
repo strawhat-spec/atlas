@@ -731,12 +731,25 @@ async function reader(){
     $('compareSources').showModal()
     $('topic').focus()
   }
+  const exportStudy=button('Download comparison',()=>save('atlas-comparison.txt',report.join('\n')))
+  const report=[]
+  function resetComparison(){
+    exportStudy.hidden=true
+    report.length=0
+    $('evidenceGrid').replaceChildren()
+  }
+  $('compareSources').append(exportStudy)
+  $('topic').oninput=resetComparison
+  resetComparison()
   $('compareForm').onsubmit=guard(()=>{
+    resetComparison()
     const topic=$('topic').value.trim()
     const grid=$('evidenceGrid')
     if(!words(topic).length){grid.textContent='Enter a specific keyword.';return}
-    grid.replaceChildren()
+    report.push('Research topic · '+topic)
+    let count=0
     for(const doc of selected){
+      report.push('',doc.name)
       const panel=el('div')
       panel.append(el('h3',doc.name))
       const seen=new Set()
@@ -744,12 +757,16 @@ async function reader(){
         const quoted=excerpt(hit,topic,'')
         if(!quoted.text||seen.has(quoted.page))continue
         seen.add(quoted.page)
+        count++
+        report.push('p. '+quoted.page+' · '+quoted.text)
         panel.append(el('p',quoted.text),button('Open page '+quoted.page,()=>context(doc,quoted.page,quoted.text)))
         if(seen.size===2)break
       }
       if(!seen.size)panel.append(el('p','No matching passage.'))
+      if(!seen.size)report.push('No matching passage.')
       grid.append(panel)
     }
+    exportStudy.hidden=!count
   })
   $('chapters').onclick=guard(async()=>{
     const root=$('sections')
