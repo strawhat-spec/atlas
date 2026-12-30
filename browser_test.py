@@ -349,10 +349,12 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),l
     p.reload()
     p.wait_for_selector('#history article:nth-child(4) button')
     p.locator('#history .bookmark input').first.check()
-    p.locator('#history .bookmark input').first.wait_for()
-    p.wait_for_function("!document.querySelector('#history .bookmark input').disabled")
+    # A native locator works under the reader's production CSP. Wait for the
+    # first bookmark to be persisted before navigating away.
+    saved='#history article:first-child .bookmark input:checked:enabled'
+    p.locator(saved).wait_for(state='visible')
     p.reload()
-    p.wait_for_selector('#history .bookmark input:checked')
+    p.locator(saved).wait_for(state='visible')
     p.click('#rail summary')
     p.click('#findTurn')
     p.check('#starOnly')
