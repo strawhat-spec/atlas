@@ -322,6 +322,8 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),l
     p.fill('#term','zzzzmissing')
     assert p.locator('#matches button').count()==0
     p.fill('#term','PUNCTURE')
+    assert 'puncture' in p.locator('#matches button span').first.inner_text().lower()
+    assert 'Trail-Handbook.pdf · p. 1' in p.locator('#matches button small').first.inner_text()
     p.click('#matches button')
     assert p.locator('#history article:focus').count()==1
     assert p.input_value('#question')=='Draft while reading'
