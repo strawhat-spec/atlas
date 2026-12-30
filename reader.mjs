@@ -422,13 +422,15 @@ function searchTurns(){
     $('matchCount').textContent='Enter a whole page number starting at 1.'
     return
   }
+  const scope=$('scope').value
+  const book=$('citedBook').value
   current().forEach((turn,index)=>{
-    const book=$('citedBook').value
     const citations=turn.hits.filter(hit=>
       (!book||String(hit.id)===book)&&(!page.value||hit.page===page.valueAsNumber))
     if((page.value||book)&&!citations.length)return
     if($('starOnly').checked&&turn.starred!==true)return
-    if(![turn.q,turn.a].some(value=>String(value).replace(/\s+/g,' ').toLocaleLowerCase().includes(query)))return
+    const fields=scope==='all'?[turn.q,turn.a]:[turn[scope]]
+    if(!fields.some(value=>String(value).replace(/\s+/g,' ').toLocaleLowerCase().includes(query)))return
     matches.push(turn)
     const item=button((index+1)+' · '+turn.q,()=>{
       $('turns').close()
@@ -438,13 +440,13 @@ function searchTurns(){
       article.focus({preventScroll:true})
       article.scrollIntoView({block:'start'})
     })
-    markMatch(item,(index+1)+' · '+turn.q.replace(/\s+/g,' '),query)
+    markMatch(item,(index+1)+' · '+turn.q.replace(/\s+/g,' '),scope==='a'?'':query)
     const excerpt=document.createElement('span')
     const text=String(turn.a).replace(/\s+/g,' ').trim()
-    const position=query?text.toLocaleLowerCase().indexOf(query):-1
+    const position=query&&scope!=='q'?text.toLocaleLowerCase().indexOf(query):-1
     const start=Math.max(0,position-35)
     const end=start+Math.max(150,35+query.length)
-    markMatch(excerpt,(start?'…':'')+text.slice(start,end)+(text.length>end?'…':''),query)
+    markMatch(excerpt,(start?'…':'')+text.slice(start,end)+(text.length>end?'…':''),scope==='q'?'':query)
     item.append(excerpt)
     const refs=[...new Set(citations.map(h=>(docOf(h.id)?.name||'Source')+' · p. '+h.page))]
     if(refs.length){
@@ -467,12 +469,13 @@ $('findTurn').onclick=()=>{
   $('citedBook').replaceChildren(new Option('All open PDFs',''),...selected.map(d=>new Option(d.name,d.id)))
   $('citedPage').value=''
   $('starOnly').checked=false
+  $('scope').value='all'
   $('term').value=''
   searchTurns()
   $('turns').showModal()
   $('term').focus()
 }
-$('citedBook').onchange=$('starOnly').onchange=searchTurns
+$('scope').onchange=$('citedBook').onchange=$('starOnly').onchange=searchTurns
 $('term').oninput=$('citedPage').oninput=searchTurns
 function historyList(){
   if($('turns').open)searchTurns()
