@@ -402,9 +402,15 @@ function card(t){
 }
 function searchTurns(){
   const query=$('term').value.trim().toLocaleLowerCase()
+  const page=$('citedPage')
   const results=$('matches')
   results.replaceChildren()
+  if(!page.validity.valid){
+    $('matchCount').textContent='Enter a whole page number starting at 1.'
+    return
+  }
   current().forEach((turn,index)=>{
+    if(page.value&&!turn.hits.some(hit=>hit.page===page.valueAsNumber))return
     if($('starOnly').checked&&turn.starred!==true)return
     if(![turn.q,turn.a].some(value=>String(value).toLocaleLowerCase().includes(query)))return
     results.prepend(button((index+1)+' · '+turn.q,()=>{
@@ -416,10 +422,13 @@ function searchTurns(){
       article.scrollIntoView({block:'start'})
     }))
   })
+  const count=results.childElementCount
+  $('matchCount').textContent=count+' of '+current().length+' answers'
   if(!results.childElementCount)results.textContent='No matching questions or answers.'
 }
 $('findTurn').onclick=()=>{
   $('findTurn').closest('details').open=false
+  $('citedPage').value=''
   $('starOnly').checked=false
   $('term').value=''
   searchTurns()
@@ -427,7 +436,7 @@ $('findTurn').onclick=()=>{
   $('term').focus()
 }
 $('starOnly').onchange=searchTurns
-$('term').oninput=searchTurns
+$('term').oninput=$('citedPage').oninput=searchTurns
 function historyList(){
   if($('turns').open)searchTurns()
   $('history').replaceChildren(...current().map(card))
