@@ -348,6 +348,19 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),l
     assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
     p.reload()
     p.wait_for_selector('#history article:nth-child(4) button')
+    p.locator('#history .bookmark input').first.check()
+    # A native locator works under the reader's production CSP. Wait for the
+    # first bookmark to be persisted before navigating away.
+    saved='#history article:first-child .bookmark input:checked:enabled'
+    p.locator(saved).wait_for(state='visible')
+    p.reload()
+    p.locator(saved).wait_for(state='visible')
+    p.click('#rail summary')
+    p.click('#findTurn')
+    p.check('#starOnly')
+    assert p.locator('#matches button').count()==1
+    p.click('#matches button')
+    assert p.locator('#history article:first-child:focus').count()==1
     # Force a second-tab conflict. The stale tab must keep the answer visible
     # without replacing the winning tab's saved chat.
     p.evaluate('''async()=>{
