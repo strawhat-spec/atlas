@@ -415,19 +415,33 @@ function searchTurns(){
   }
   current().forEach((turn,index)=>{
     const book=$('citedBook').value
-    if((page.value||book)&&!turn.hits.some(hit=>
-      (!book||String(hit.id)===book)&&(!page.value||hit.page===page.valueAsNumber)))return
+    const citations=turn.hits.filter(hit=>
+      (!book||String(hit.id)===book)&&(!page.value||hit.page===page.valueAsNumber))
+    if((page.value||book)&&!citations.length)return
     if($('starOnly').checked&&turn.starred!==true)return
     if(![turn.q,turn.a].some(value=>String(value).toLocaleLowerCase().includes(query)))return
     matches.push(turn)
-    results.prepend(button((index+1)+' · '+turn.q,()=>{
+    const item=button((index+1)+' · '+turn.q,()=>{
       $('turns').close()
       const article=$('history').children[index]
       if(!article)return
       article.tabIndex=-1
       article.focus({preventScroll:true})
       article.scrollIntoView({block:'start'})
-    }))
+    })
+    const excerpt=document.createElement('span')
+    const text=String(turn.a).replace(/\s+/g,' ').trim()
+    const position=query?text.toLocaleLowerCase().indexOf(query):-1
+    const start=Math.max(0,position-35)
+    excerpt.textContent=(start?'…':'')+text.slice(start,start+150)+(text.length>start+150?'…':'')
+    item.append(excerpt)
+    const refs=[...new Set(citations.map(h=>(docOf(h.id)?.name||'Source')+' · p. '+h.page))]
+    if(refs.length){
+      const sources=document.createElement('small')
+      sources.textContent=refs.slice(0,2).join(' / ')+(refs.length>2?' +'+(refs.length-2):'')
+      item.append(sources)
+    }
+    results.prepend(item)
   })
   if(matches.length){
     $('saveMatches').disabled=false
