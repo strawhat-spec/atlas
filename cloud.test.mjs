@@ -176,7 +176,6 @@ test('prevent borrowing years and counts from a different citation',async()=>{
     assert.equal(supported(claim+' [1]. Beta opened in 2024 with 31 students [2].',hits),'')
 })
 
-
 import {makeCopy,mergeLibrary,validateCopy} from './backup.mjs'
 const backupDoc=(n,name='Guide')=>({id:String(n).padStart(36,'0'),name,pages:['A verified source sentence.']})
 const backupTurn=d=>({ids:[d.id],q:'What?',a:'A verified source sentence. [1]',hits:[{id:d.id,page:1,text:d.pages[0]}],kind:'quote',scope:'',starred:true})
@@ -222,4 +221,18 @@ test('round-trip uncited slots without renumbering evidence or allowing blank ci
   for(const hits of [[hit,empty],[empty,empty],[{...empty,page:9},hit],[empty,{...hit,text:'invented'}]]){
     assert.throws(()=>restore({...turn,hits}),/conversation/)
   }
+})
+
+
+test('local citation checks reject swapped claims and trailing unsupported prose',async()=>{
+  const {supported}=await import('./retrieval.mjs')
+  const hits=[{text:'Cedar forests support nesting owls.'},{text:'Coral reefs shelter young fish.'}]
+  assert.equal(supported('Cedar forests support nesting owls [2]. Coral reefs shelter young fish [1].',hits),'')
+  assert.equal(supported('Cedar forests support nesting owls [1]. Owls live for 900 years.',hits),'')
+  assert.ok(supported('Cedar forests support nesting owls [1]. Coral reefs shelter young fish [2].',hits))
+  assert.ok(supported('Cedar forests and coral reefs [1, 2].',hits))
+})
+test('source preview follows the claim attached to its own citation',()=>{
+  const hit={text:'Cedar has a station. Cedar has a library.'}
+  assert.equal(reference(hit,'Cedar has a station [1]. Cedar has a library [2].',2,'Cedar').text,'Cedar has a library.')
 })
