@@ -278,3 +278,23 @@ test('large selections retain original page numbers through keyword fallback',as
   assert.deepEqual(result.hits.map(h=>[h.id,h.page]),[['a',1],['b',2]])
   assert.match(result.label,/keyword/)
 })
+
+test('indexed search keeps new evidence ahead of repeated headers and old context',async t=>{
+  const {searchBook}=await import('./long.mjs')
+  const old=globalThis.IDBKeyRange
+  t.after(()=>{if(old===undefined)delete globalThis.IDBKeyRange;else globalThis.IDBKeyRange=old})
+  globalThis.IDBKeyRange={bound:([,lo],[,hi])=>({lo,hi})}
+  const prior='old field survey station trail cedar river bridge'
+  const rows=Array.from({length:64},(_,i)=>({n:i+1,text:i%2?'Maple   guide':'Maple guide'}))
+  rows.push({n:65,text:prior},{n:90,text:'Maple closes at sunset.'},{n:10000,text:'Maple station closes at 5.'})
+  const db={transaction:()=>({objectStore:()=>({getAll({lo,hi},limit){
+    const req={result:rows.filter(r=>r.n>=lo&&r.n<=hi).slice(0,limit)}
+    queueMicrotask(()=>req.onsuccess())
+    return req
+  }})})}
+  const run=q=>searchBook(db,{id:'book',total:10000},q,prior,new AbortController().signal)
+  const hits=await run('Maple')
+  assert.deepEqual(hits.map(h=>h.page),[10000,1,90,65])
+  assert.equal(hits[1].text,'Maple guide')
+  assert.equal((await run('why?'))[0].page,65)
+})

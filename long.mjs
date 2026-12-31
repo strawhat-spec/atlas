@@ -194,11 +194,17 @@ export async function searchBook(db,doc,q,prior,signal){
           n=Math.max(n,Math.ceil((bucket+1)*doc.total/6)+1)
           break
         }
-        for(const w of new Set(words(text)))score+=query.has(w)?1:previous.has(w)?.15:0
+        // One current term outweighs all memory terms. Memory still breaks ties
+        // and supplies evidence when a follow-up contains only a pronoun.
+        for(const w of new Set(words(text)))score+=query.has(w)?previous.size+1:previous.has(w)?1:0
         if(score&&(top.length<6||score>top[5].score)){
-          top.push({id:doc.id,page:page.n,text,score})
-          top.sort((a,b)=>b.score-a.score)
-          top.length=Math.min(top.length,6)
+          // Keep only six candidate keys, retaining the first original citation.
+          const key=text.replace(/\s+/gu,' ')
+          if(!top.some(h=>h.key===key)){
+            top.push({id:doc.id,page:page.n,text,score,key})
+            top.sort((a,b)=>b.score-a.score)
+            top.length=Math.min(top.length,6)
+          }
         }
         if(i+940>=page.text.length)break
       }
@@ -206,6 +212,6 @@ export async function searchBook(db,doc,q,prior,signal){
   }
   if(!count)throw Error('Wait for the first page to finish.')
   if(!top.length)throw Error('No match in indexed pages. Try another term or index more pages.')
-  return top
+  return top.map(({key,...hit})=>hit)
 }
 
