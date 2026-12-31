@@ -935,6 +935,45 @@ async function reader(){
   $('exact').onclick=()=>{status('');mode($('exact').getAttribute('aria-pressed')!=='true')}
   $('summary').onclick=()=>{status('');mode(false,$('summary').getAttribute('aria-pressed')!=='true');$('question').focus()}
   document.addEventListener('click',e=>{if(!e.target.closest('summary'))document.querySelector('details').open=false})
+  const study=button('Study bookmarks',()=>{
+    const deck=current().filter(t=>t.starred===true)
+    if(!deck.length){status('Bookmark an answer to create study cards.');return}
+    const dialog=el('dialog'),queue=deck.slice()
+    dialog.id='studyCards'
+    dialog.setAttribute('aria-label','Study bookmarks')
+    dialog.onclose=()=>dialog.remove()
+    document.body.append(dialog)
+    const close=button('End session',()=>dialog.close())
+    function draw(){
+      const t=queue[0]
+      dialog.replaceChildren(close)
+      if(!t){
+        dialog.append(el('h2','Review complete'),el('p',deck.length+' cards learned this session. Your bookmarks are unchanged.'))
+        close.focus()
+        return
+      }
+      const count=el('p',queue.length+' remaining · '+(deck.length-queue.length)+' learned')
+      count.setAttribute('role','status')
+      const answer=el('div'),flip=button('Reveal answer',()=>{
+        flip.remove()
+        answer.hidden=false
+        learned.focus()
+      })
+      const again=button('Review again',()=>{queue.push(queue.shift());draw()})
+      const learned=button('Got it',()=>{queue.shift();draw()})
+      answer.hidden=true
+      const content=card(t)
+      content.querySelector('h3').remove()
+      content.querySelector('.bookmark').remove()
+      answer.append(content,again,learned)
+      dialog.append(count,el('h2',t.q),flip,answer)
+      dialog.scrollTop=0
+      flip.focus()
+    }
+    dialog.showModal()
+    draw()
+  })
+  $('exportStars').before(study)
   $('export').onclick=()=>exportNotes(current(),'atlas-notes.txt')
   $('exportStars').onclick=()=>{
     const marked=current().filter(t=>t.starred===true)
@@ -968,3 +1007,4 @@ guard(async()=>{
   await ({import:imports,library,read:reader})[route]()
 })()
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+
