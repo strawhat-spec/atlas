@@ -90,3 +90,7 @@ Run python admin.py snapshot local-data/atlas.db /secure/location/backup.db with
 Run python -m unittest -v, node --check app.js and node test.mjs. The PDF conversation workflow runs a real local model against a synthetic two-page file. Use only generated samples for CI recordings. The workflow needs no production secrets. Its video compresses waiting time.
 
 Before public access, validate the intended host with TLS, CPU and memory load tests, alerts, scheduled encrypted backups and recovery drills. Isolate parsers from network and storage at the OS level. Current subprocess limits do not sandbox hostile files. Review threat boundaries, deletion policies and model quality on representative documents. Keep access restricted to trusted users and documents until then. No public deployment is included.
+
+## Resume reading
+
+After viewing a page in a multi-page source, open Library and choose **Resume page** to return to it. **Forget position** clears that source’s saved page without removing the document or its conversations. Reading positions stay in this browser and are excluded from backups.
