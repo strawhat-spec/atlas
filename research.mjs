@@ -17,12 +17,14 @@ async function* pages(db,doc){
     for(const [i,text] of doc.pages.entries())yield {n:i+1,text}
     return
   }
-  for(let i=1;i<=doc.total;i+=32){
+  for(let i=1;i<=doc.total;){
     const batch=await new Promise((resolve,reject)=>{
-      const r=db.transaction('pages').objectStore('pages').getAll(pageRange(doc.id,i,i+31))
+      const r=db.transaction('pages').objectStore('pages').getAll(pageRange(doc.id,i,doc.total),32)
       r.onsuccess=()=>resolve(r.result)
       r.onerror=()=>reject(r.error)
     })
+    if(!batch.length)break
+    i=batch.at(-1).n+1
     for(const p of batch)yield p
   }
 }
@@ -98,11 +100,34 @@ function semantic(query,texts,signal){
   })
 }
 
+// Keep distinct evidence within each source. Identical text from separate
+// documents remains independently citable.
+function passageKey(h){
+  return JSON.stringify([h.id,h.text?.normalize('NFKC').replace(/\s+/gu,' ').trim()??h.page])
+}
+function shortlist(ranked,limit){
+  const keep=new Set(),keys=new Set(),sources=new Set()
+  for(const h of ranked){
+    if(keep.size===limit)break
+    if(sources.has(h.id))continue
+    sources.add(h.id)
+    keys.add(passageKey(h))
+    keep.add(h)
+  }
+  for(const h of ranked){
+    if(keep.size===limit)break
+    const key=passageKey(h)
+    if(keys.has(key))continue
+    keys.add(key)
+    keep.add(h)
+  }
+  return ranked.filter(h=>keep.has(h))
+}
 export function combine(candidates,scores){
-  return candidates.map((h,i)=>({...h,similarity:scores[i],
+  return shortlist(candidates.map((h,i)=>({...h,similarity:scores[i],
     score:h.lex*.52+Math.max(0,scores[i])*.48}))
     .filter(h=>h.lex>0||h.similarity>=.26)
-    .sort((a,b)=>b.score-a.score).slice(0,6)
+    .sort((a,b)=>b.score-a.score),6)
 }
 
 // Bound the candidate pool even on a 10,000-page book. Sample across the
@@ -121,7 +146,7 @@ export async function search(db,docs,q,prior,chapter,hybrid,signal,notify){
       if(h.lex>0){
         top.push(h)
         top.sort((a,b)=>b.lex-a.lex)
-        if(top.length>12)top.pop()
+        if(top.length>12)top=shortlist(top,12)
       }
     }
     if(count<=cap)sample.push(h)
@@ -134,8 +159,14 @@ export async function search(db,docs,q,prior,chapter,hybrid,signal,notify){
     }
   }
   if(summary)return {hits:sample,label:count>cap?'Sampled 6 of '+count+' passages':'All '+count+' passage'+(count===1?'':'s')}
-  if(!hybrid)return {hits:top.slice(0,6),label:'Chapter search'}
-  const pool=[...new Map([...sample,...top].map(h=>[JSON.stringify([h.id,h.page,h.text]),h])).values()]
+  top=shortlist(top,12)
+  if(!hybrid)return {hits:shortlist(top,6),label:'Chapter search'}
+  const unique=new Map()
+  for(const h of [...top,...sample]){
+    const key=passageKey(h)
+    if(!unique.has(key))unique.set(key,h)
+  }
+  const pool=[...unique.values()]
   if(!pool.length)return {hits:[]}
   notify('Searching by meaning on this device…')
   try{
@@ -145,7 +176,7 @@ export async function search(db,docs,q,prior,chapter,hybrid,signal,notify){
     return {hits:combine(pool,scores),label:'Hybrid · '+pool.length+' of '+count+' passages compared by meaning'}
   }catch(e){
     signal.throwIfAborted()
-    return {hits:top.slice(0,6),label:'Model unavailable · keyword results only'}
+    return {hits:shortlist(top,6),label:'Model unavailable · keyword results only'}
   }
 }
 
@@ -164,3 +195,4 @@ export async function semanticLine(hit,q,signal){
   if(best<.22)throw Error('No close sentence found. Try another phrase.')
   return {...hit,text:lines[scores.indexOf(best)]}
 }
+

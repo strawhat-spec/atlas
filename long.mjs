@@ -172,9 +172,15 @@ export async function searchBook(db,doc,q,prior,signal){
   const query=new Set(words(q)),previous=new Set(words(prior).slice(-18))
   const summary=overviewQuery(q)
   let top=[],count=0
-  for(let n=1;n<=doc.total;n+=32){
+  // Walk stored keys, skipping gaps in partially indexed books. For
+  // overviews jump to the next sixth after finding its first nonblank text.
+  let n=1
+  while(n<=doc.total){
     signal.throwIfAborted()
-    const batch=await request(store(db,'pages').getAll(pageRange(doc.id,n,n+31)))
+    const batch=await request(store(db,'pages').getAll(pageRange(doc.id,n,doc.total),summary?4:32))
+    signal.throwIfAborted()
+    if(!batch.length)break
+    n=batch.at(-1).n+1
     for(const page of batch){
       count++
       for(let i=0;i<page.text.length;i+=820){
@@ -185,6 +191,7 @@ export async function searchBook(db,doc,q,prior,signal){
           const bucket=Math.floor((page.n-1)*6/doc.total)
           if(top.some(h=>h.bucket===bucket))break
           top.push({id:doc.id,page:page.n,text,bucket})
+          n=Math.max(n,Math.ceil((bucket+1)*doc.total/6)+1)
           break
         }
         for(const w of new Set(words(text)))score+=query.has(w)?1:previous.has(w)?.15:0
@@ -201,3 +208,4 @@ export async function searchBook(db,doc,q,prior,signal){
   if(!top.length)throw Error('No match in indexed pages. Try another term or index more pages.')
   return top
 }
+

@@ -223,3 +223,58 @@ test('round-trip uncited slots without renumbering evidence or allowing blank ci
     assert.throws(()=>restore({...turn,hits}),/conversation/)
   }
 })
+
+
+test('local citation checks reject swapped claims and trailing unsupported prose',async()=>{
+  const {supported}=await import('./retrieval.mjs')
+  const hits=[{text:'Cedar forests support nesting owls.'},{text:'Coral reefs shelter young fish.'}]
+  assert.equal(supported('Cedar forests support nesting owls [2]. Coral reefs shelter young fish [1].',hits),'')
+  assert.equal(supported('Cedar forests support nesting owls [1]. Owls live for 900 years.',hits),'')
+  assert.ok(supported('Cedar forests support nesting owls [1]. Coral reefs shelter young fish [2].',hits))
+  assert.ok(supported('Cedar forests and coral reefs [1, 2].',hits))
+})
+test('source preview follows the claim attached to its own citation',()=>{
+  const hit={text:'Cedar has a station. Cedar has a library.'}
+  assert.equal(reference(hit,'Cedar has a station [1]. Cedar has a library [2].',2,'Cedar').text,'Cedar has a library.')
+})
+
+test('large book scans skip absent keys and summary buckets without losing sparse matches',async t=>{
+  const {searchBook}=await import('./long.mjs')
+  const old=globalThis.IDBKeyRange
+  t.after(()=>{if(old===undefined)delete globalThis.IDBKeyRange;else globalThis.IDBKeyRange=old})
+  globalThis.IDBKeyRange={bound:([,lo],[,hi])=>({lo,hi})}
+  let reads=0,rows=[1,5000,10000].map(n=>({n,text:'station '+n}))
+  const db={transaction:()=>({objectStore:()=>({getAll({lo,hi},limit){
+    reads++
+    const req={result:rows.filter(r=>r.n>=lo&&r.n<=hi).slice(0,limit)}
+    queueMicrotask(()=>req.onsuccess())
+    return req
+  }})})}
+  const run=(q,signal=new AbortController().signal)=>searchBook(db,{id:'book',total:10000},q,'',signal)
+  assert.deepEqual((await run('10000')).map(h=>h.page),[10000])
+  assert.equal(reads,1)
+  rows=Array.from({length:10000},(_,i)=>({n:i+1,text:i===0?'':'station'}))
+  reads=0
+  assert.deepEqual((await run('summary')).map(h=>h.page),[2,1668,3335,5001,6668,8335])
+  assert.ok(reads<=6)
+  const stop=new AbortController()
+  const pending=run('station',stop.signal)
+  stop.abort()
+  await assert.rejects(pending,{name:'AbortError'})
+})
+
+test('hybrid ranking keeps a second source while collapsing repeated headers within one book',()=>{
+  const pool=Array.from({length:10},(_,i)=>({id:'a',page:i+1,lex:1,text:'Forest '+(i%7)}))
+  pool.push({id:'b',page:5,lex:0,text:'Forest 1'},{id:'c',page:3,lex:0,text:'Unrelated'})
+  const hits=combine(pool,[1,.9,.8,.7,.6,.5,.4,.3,.3,.3,.55,.03])
+  assert.equal(hits.length,6)
+  assert.equal(hits[0].page,1)
+  assert.equal(hits.at(-1).id,'b')
+  assert.equal(new Set(hits.map(h=>h.id+h.text)).size,6)
+})
+test('large selections retain original page numbers through keyword fallback',async()=>{
+  const docs=[{id:'a',pages:Array(45).fill('Blue river station.')},{id:'b',pages:['','River station.']}]
+  const result=await search(null,docs,'blue river station','',null,true,new AbortController().signal,()=>{})
+  assert.deepEqual(result.hits.map(h=>[h.id,h.page]),[['a',1],['b',2]])
+  assert.match(result.label,/keyword/)
+})
