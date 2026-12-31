@@ -266,7 +266,22 @@ function library(){
     if(!file||file.size>32*1024*1024)throw Error('Choose an ATLAS copy up to 32 MB.')
     const next=mergeLibrary(docs,turns,JSON.parse(await file.text()))
     if(!next.sources&&!next.answers&&!next.bookmarks){status('This copy is already in your library. Nothing changed.');return}
-    if(!confirm('Add '+next.sources+' sources and '+next.answers+' answers to your library? Existing data will be kept.'))return
+    const preview=$('importPreview')
+    const names=$('importSources')
+    const added=next.docs.slice(docs.length)
+    const count=(n,label)=>n+' '+label+(n===1?'':'s')
+    $('importCounts').textContent=[
+      count(next.sources,'new source'),count(next.answers,'new answer'),
+      'Existing answers newly bookmarked: '+next.bookmarks
+    ].join(' · ')
+    names.replaceChildren(...added.map(d=>el('li',d.name+' · '+count(d.pages.length,'page'))))
+    preview.returnValue='cancel'
+    const decision=new Promise(resolve=>preview.addEventListener('close',()=>{
+      names.replaceChildren()
+      resolve(preview.returnValue==='add')
+    },{once:true}))
+    preview.showModal()
+    if(!await decision){status('Import cancelled. Your library is unchanged.');return}
     const previous={docs,turns}
     docs=next.docs;turns=next.turns
     try{await shelf(true)}catch(e){docs=previous.docs;turns=previous.turns;throw e}

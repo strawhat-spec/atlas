@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ATLAS — Reading room</title>
 <link rel="stylesheet" href="/reader.css?v=3a">
-<script type="module" src="/reader.mjs?v=backup1"></script>
+<script type="module" src="/reader.mjs?v=preview2"></script>
 </head>
 <body>
 <header><a class="brand" href="/" aria-label="Atlas home"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M1 32 18 3v29h-5V20L6 32zM22 3l17 29H22z"/></svg>ATLAS</a>
@@ -32,6 +32,14 @@
 <div class="strip"><input id="filter" type="search" aria-label="Find a source" placeholder="Find by title"><button id="open">Open selection →</button></div>
 <div id="items"></div>
 <div class="strip"><button class="paper" id="backup">Save library copy</button><button class="paper" id="recover">Import library copy</button>
+<dialog id="importPreview" aria-labelledby="previewTitle">
+<small>Library import</small>
+<h2 id="previewTitle">Review changes</h2>
+<p id="importCounts"></p>
+<ul id="importSources"></ul>
+<p class="hint">Existing sources and answers will stay in this library. This copy contains text only. Original PDFs are not included.</p>
+<form method="dialog" class="strip"><button class="paper" value="cancel" autofocus>Cancel</button><button id="applyImport" value="add">Add to library</button></form>
+</dialog>
 <input type="file" id="restore" accept=".json" hidden><button id="erase" class="plain">Erase library</button></div>
 <p class="hint">Copies include extracted text and chats for small sources only. Import adds missing sources and answers without replacing existing work. Save original PDFs separately; indexed progress for large books is not included. Keep copies private.</p>
 </section>

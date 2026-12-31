@@ -68,7 +68,19 @@ with sync_playwright() as pw:
     with p.expect_download() as original:
         p.click('button:text("Save original PDF")')
     assert original.value.suggested_filename=='Large sample.pdf'
+    p.set_viewport_size({'width':360,'height':740})
     p.set_input_files('#restore',source)
+    p.wait_for_selector('#importPreview[open]')
+    assert '1 new source' in p.inner_text('#importCounts')
+    assert p.inner_text('#importSources')=='Field diary · 1 page'
+    assert p.locator('#importPreview').evaluate('e=>e.scrollWidth<=e.clientWidth')
+    p.keyboard.press('Escape')
+    p.wait_for_selector('#status:text("Import cancelled")')
+    p.reload()
+    p.wait_for_selector('.book')
+    assert p.locator('.book').count()==2
+    p.set_input_files('#restore',source)
+    p.click('#applyImport')
     p.locator('.book').filter(has_text='Field diary').wait_for()
     assert p.locator('.book').count()==3
     p.locator('.book').filter(has_text='1 / 30 pages indexed').wait_for()

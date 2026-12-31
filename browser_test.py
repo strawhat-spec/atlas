@@ -202,6 +202,7 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),l
     p.click('#erase')
     p.wait_for_selector('#items p')
     p.set_input_files('#restore',data)
+    p.click('#applyImport')
     p.wait_for_selector('.book')
     assert p.locator('.book').count()==before
     assert original_button.count()==0
