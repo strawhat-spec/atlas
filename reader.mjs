@@ -205,6 +205,9 @@ function library(){
   clear.className='paper'
   $('items').before(clear)
   function sync(){
+    const shown=$('items').querySelectorAll('.book').length
+    const hidden=picked.size-$('items').querySelectorAll('input:checked').length
+    $('viewCount').textContent=shown+' of '+docs.length+' sources'+(hidden?' · '+hidden+' selected outside this view':'')
     const large=Array.from(picked).some(id=>books.get(id)?.total)
     for(const box of $('items').querySelectorAll('input[type=checkbox]')){
       box.disabled=!box.checked&&(picked.size>=3||large||(picked.size>0&&books.get(box.value)?.total>0))
@@ -215,12 +218,25 @@ function library(){
   function draw(){
     $('items').replaceChildren()
     const term=$('filter').value.trim().toLowerCase()
-    for(const d of docs.filter(d=>d.name.toLowerCase().includes(term))){
+    const kind=$('sourceKind').value
+    const visible=docs.filter(d=>{
+      if(!d.name.toLowerCase().includes(term))return false
+      if(kind==='picked')return picked.has(d.id)
+      if(kind==='large')return Boolean(d.total)
+      if(kind==='pdf')return d.pdf instanceof Blob
+      if(kind==='text')return !d.total&&!(d.pdf instanceof Blob)
+      return true
+    })
+    const pages=d=>d.total||d.pages.length
+    if($('sourceOrder').value==='title')visible.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:'base'}))
+    if($('sourceOrder').value==='pages')visible.sort((a,b)=>pages(b)-pages(a))
+    for(const d of visible){
       const row=el('div'),label=el('label'),box=el('input')
       box.type='checkbox'
       box.value=d.id
       box.checked=picked.has(d.id)
-      box.onchange=()=>{if(box.checked)picked.add(d.id);else picked.delete(d.id);sync()}
+      box.onchange=()=>{if(box.checked)picked.add(d.id);else picked.delete(d.id)
+        if(kind==='picked'){draw();$('sourceKind').focus()}else sync()}
       if(!d.total&&!counts.has(d.id))counts.set(d.id,d.pages.reduce((n,page)=>n+page.length,0))
       const info=el('span')
       if(d.total){
@@ -248,10 +264,18 @@ function library(){
       $('items').append(row)
     }
     sync()
-    if(!$('items').childElementCount)$('items').append(el('p',docs.length?'No titles match.':'Your library is empty. Use Import to add a source.'))
+    if(!$('items').childElementCount)$('items').append(el('p',docs.length?'No sources match. Try resetting the filters.':'Your library is empty. Use Import to add a source.'))
   }
   draw()
   $('filter').oninput=draw
+  $('sourceKind').onchange=$('sourceOrder').onchange=draw
+  $('resetView').onclick=()=>{
+    $('filter').value=''
+    $('sourceKind').value='all'
+    $('sourceOrder').value='saved'
+    draw()
+    $('filter').focus()
+  }
   $('open').onclick=guard(()=>openDocs(docs.filter(d=>picked.has(d.id))))
   $('backup').onclick=guard(async()=>{
     await shelf()

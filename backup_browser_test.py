@@ -85,6 +85,25 @@ with sync_playwright() as pw:
     assert p.locator('.book').count()==3
     p.locator('.book').filter(has_text='1 / 30 pages indexed').wait_for()
     assert p.locator('.book').filter(has_text='Other notes').is_visible()
+    p.select_option('#sourceOrder','pages')
+    assert 'Large sample.pdf' in p.locator('.book').first.inner_text()
+    p.select_option('#sourceKind','large')
+    assert p.locator('.book').count()==1
+    p.select_option('#sourceKind','text')
+    assert p.locator('.book').count()==2
+    p.select_option('#sourceOrder','title')
+    assert 'Field diary' in p.locator('.book').first.inner_text()
+    p.locator('.book input').first.check()
+    p.fill('#filter','Other')
+    assert '1 selected outside' in p.inner_text('#viewCount')
+    p.click('#resetView')
+    assert p.locator('.book').count()==3 and p.locator('.book input:checked').count()==1
+    p.select_option('#sourceKind','picked')
+    assert p.locator('.book').count()==1
+    p.locator('.book input').click()
+    assert p.locator('.book').count()==0 and p.is_disabled('#open')
+    p.click('#resetView')
+    assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
     copy['docs'][0]['name']='Conflicting name'
     p.set_input_files('#restore',{"name":"conflict.json","mimeType":"application/json","buffer":json.dumps(copy).encode()})
     p.wait_for_selector('#status:text("Source conflict")')
