@@ -115,24 +115,43 @@ function measurements(text){
     .match(/[+-]?\d+(?:[.,]\d+)*\s*(?:%|percent(?:age)?\b|(?:km|cm|mm|mg|kg|ml|ms|gb|mb|kb|hz|mhz|ghz|kw|years?|months?|weeks?|days?|hours?|minutes?|seconds?)\b)/gu)||[]
   return tokens.map(x=>x.replace(/\s/g,'').replace(/percent(age)?$/,'%').replace(/(year|month|week|day|hour|minute|second)s$/,'$1').replace(/^\+/, ''))
 }
+// Keep each citation group coupled to the prose immediately before it.
+function citationGroups(paragraph){
+  const groups=[]
+  let start=0
+  for(const match of paragraph.matchAll(/(?:\[\d+\]\s*)+/g)){
+    const statement=paragraph.slice(start,match.index).trim()
+    if(!/[\p{L}\p{N}]/u.test(statement)||/[\[\]]/.test(statement))return []
+    const ids=[...match[0].matchAll(/\[(\d+)\]/g)].map(m=>Number(m[1]))
+    groups.push({statement,ids})
+    start=match.index+match[0].length
+  }
+  return /[\p{L}\p{N}\[\]]/u.test(paragraph.slice(start))?[]:groups
+}
 export function supported(raw,hits){
   const answer=grounded(raw,hits)
   if(!answer)return ''
   // Keep adjacent references together. Never borrow a measurement from
   // another independently cited statement in the same paragraph.
   for(const paragraph of answer.split(/\n+/)){
-    const groups=paragraph.matchAll(/([^\[\]]+?)((?:\[\d+\]\s*)+)/g)
-    for(const [,statement,refs] of groups){
+    const groups=citationGroups(paragraph)
+    if(!groups.length)return ''
+    for(const {statement,ids} of groups){
+      const local=ids.map(id=>hits[id-1].text)
+      const tokens=new Set(words(statement))
+      const meaningful=[...tokens].filter(t=>/\p{L}/u.test(t))
+      const passages=local.map(s=>new Set(words(s)))
+      if(meaningful.length&&passages.some(bag=>!meaningful.some(t=>bag.has(t))))return ''
+      const matches=meaningful.filter(t=>passages.some(bag=>bag.has(t)))
+      if(matches.length<Math.min(3,Math.ceil(meaningful.length*.4)))return ''
       const claims=measurements(statement)
       // Dates, counts and decimals without units also need local evidence.
       const literals=statement.match(/\d+(?:[.,]\d+)*/g)||[]
       if(!literals.length)continue
-      const citedNumbers=new Set([...refs.matchAll(/\[(\d+)\]/g)]
-        .flatMap(m=>hits[Number(m[1])-1].text.match(/\d+(?:[.,]\d+)*/g)||[]))
+      const citedNumbers=new Set(local.flatMap(text=>text.match(/\d+(?:[.,]\d+)*/g)||[]))
       if(literals.some(n=>!citedNumbers.has(n)))return ''
       if(!claims.length)continue
-      const evidence=new Set([...refs.matchAll(/\[(\d+)\]/g)]
-        .flatMap(m=>measurements(hits[Number(m[1])-1].text)))
+      const evidence=new Set(local.flatMap(text=>measurements(text)))
       if(claims.some(q=>!evidence.has(q)))return ''
     }
     const sources=[...paragraph.matchAll(/\[(\d+)\]/g)].map(m=>hits[Number(m[1])-1].text)
@@ -150,8 +169,8 @@ export function supported(raw,hits){
   return answer
 }
 export function reference(hit,answer,index,q){
-  const lines=answer.split(/\n+/).filter(s=>s.includes('['+index+']'))
-  const claim=lines.join(' ').replace(/\[\d+\]/g,'').trim()
+  const claim=answer.split(/\n+/).flatMap(citationGroups)
+    .filter(group=>group.ids.includes(index)).map(group=>group.statement).join(' ').trim()
   if(!claim)return {...hit,text:''}
   const lead=Array.from(new Intl.Segmenter('en',{granularity:'sentence'}).segment(claim))[0]?.segment
   const focus=lead&&words(lead).some(w=>words(hit.text).includes(w))?lead:claim
@@ -178,3 +197,4 @@ export function studyExtract(hits,q){
   }
   return result
 }
+
