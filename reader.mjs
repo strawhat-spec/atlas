@@ -158,11 +158,23 @@ async function add(list){
   if(list[0].total)sessionStorage.setItem("atlasAutostart",list[0].id)
   openDocs(list)
 }
-function openDocs(list){
+// Positions are device-local metadata, separate from backups and OCR checkpoints.
+const positionKey=id=>'atlas.lastPage.'+id
+function lastPage(d){
+  try{
+    const page=Number(localStorage.getItem(positionKey(d.id)))
+    if(Number.isInteger(page)&&page>0&&page<=(d.total||d.pages.length))return page
+  }catch{}
+  return null
+}
+function forgetPosition(id){
+  try{localStorage.removeItem(positionKey(id))}catch{}
+}
+function openDocs(list,resume=false){
   if(!list.length||list.length>3)throw Error('Choose one to three sources.')
   if(list.length>1&&list.some(d=>d.total))throw Error('Open large PDFs individually.')
   sessionStorage.setItem('atlasSelection',JSON.stringify(list.map(d=>d.id)))
-  location.assign('/read')
+  location.assign(resume?'/read#resume':'/read')
 }
 function imports(){
   for(let i=0;i<30;i++){
@@ -253,13 +265,23 @@ function library(){
       label.append(box,' '+d.name,info)
       row.className='book'
       row.append(label,button('Read',()=>openDocs([d])))
+      const position=lastPage(d)
+      if(position){
+        const total=d.total||d.pages.length
+        const progress=el('progress')
+        progress.max=total
+        progress.value=position
+        progress.setAttribute('aria-label',d.name+' · Last viewed page '+position+' of '+total)
+        row.append(progress,button('Resume page '+position+' of '+total,()=>openDocs([d],true)),
+          button('Forget position',()=>{forgetPosition(d.id);draw()}))
+      }
       if(d.pdf instanceof Blob)row.append(button('Save original PDF',()=>save(d.name,d.pdf)))
       row.append(button('Remove',async()=>{
         if(!confirm('Remove this source and its conversations?'))return
         docs=docs.filter(x=>x.id!==d.id)
         turns=turns.filter(x=>!x.ids.includes(d.id))
         picked.delete(d.id)
-        await shelf(true);draw()
+        await shelf(true);forgetPosition(d.id);draw()
       }))
       $('items').append(row)
     }
@@ -311,7 +333,8 @@ function library(){
     try{await shelf(true)}catch(e){docs=previous.docs;turns=previous.turns;throw e}
     location.reload()
   })
-  $('erase').onclick=guard(async()=>{if(confirm('Erase all local sources and conversations?')){docs=[];turns=[];await shelf(true);location.reload()}})
+  $('erase').onclick=guard(async()=>{if(confirm('Erase all local sources and conversations?')){const ids=docs.map(d=>d.id)
+    docs=[];turns=[];await shelf(true);ids.forEach(forgetPosition);location.reload()}})
 }
 const viewer=$('source')
 const wide=matchMedia('(min-width: 1160px)')
@@ -371,6 +394,10 @@ async function context(doc,page=1,match='',origin=page){
   }
   $('preview').replaceChildren()
   if(!viewer.open)viewer.showModal()
+  if(count>1){
+    try{localStorage.setItem(positionKey(doc.id),String(page))}
+    catch{status('Could not save your reading position on this device.')}
+  }
   if(doc.pdf instanceof Blob){
     renderPage(doc.pdf,page,quote,boxes,text).catch(()=>{
       if(version===sourceVersion)$('preview').textContent='Preview unavailable. Showing extracted text.'
@@ -917,6 +944,12 @@ async function reader(){
       return
     }
     exportNotes(marked,'atlas-bookmarks.txt')
+  }
+  if(location.hash==='#resume'&&selected.length===1){
+    history.replaceState(null,'',location.pathname)
+    const position=lastPage(selected[0])
+    if(position)await context(selected[0],position)
+    else status('No saved position. Open the source to start reading.')
   }
   $('clear').onclick=guard(async()=>{
     if(confirm('Clear the conversation for this selection?')){
