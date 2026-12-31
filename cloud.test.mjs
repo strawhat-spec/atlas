@@ -176,6 +176,7 @@ test('prevent borrowing years and counts from a different citation',async()=>{
     assert.equal(supported(claim+' [1]. Beta opened in 2024 with 31 students [2].',hits),'')
 })
 
+
 import {makeCopy,mergeLibrary,validateCopy} from './backup.mjs'
 const backupDoc=(n,name='Guide')=>({id:String(n).padStart(36,'0'),name,pages:['A verified source sentence.']})
 const backupTurn=d=>({ids:[d.id],q:'What?',a:'A verified source sentence. [1]',hits:[{id:d.id,page:1,text:d.pages[0]}],kind:'quote',scope:'',starred:true})
@@ -235,4 +236,29 @@ test('local citation checks reject swapped claims and trailing unsupported prose
 test('source preview follows the claim attached to its own citation',()=>{
   const hit={text:'Cedar has a station. Cedar has a library.'}
   assert.equal(reference(hit,'Cedar has a station [1]. Cedar has a library [2].',2,'Cedar').text,'Cedar has a library.')
+})
+
+test('large book scans skip absent keys and summary buckets without losing sparse matches',async t=>{
+  const {searchBook}=await import('./long.mjs')
+  const old=globalThis.IDBKeyRange
+  t.after(()=>{if(old===undefined)delete globalThis.IDBKeyRange;else globalThis.IDBKeyRange=old})
+  globalThis.IDBKeyRange={bound:([,lo],[,hi])=>({lo,hi})}
+  let reads=0,rows=[1,5000,10000].map(n=>({n,text:'station '+n}))
+  const db={transaction:()=>({objectStore:()=>({getAll({lo,hi},limit){
+    reads++
+    const req={result:rows.filter(r=>r.n>=lo&&r.n<=hi).slice(0,limit)}
+    queueMicrotask(()=>req.onsuccess())
+    return req
+  }})})}
+  const run=(q,signal=new AbortController().signal)=>searchBook(db,{id:'book',total:10000},q,'',signal)
+  assert.deepEqual((await run('10000')).map(h=>h.page),[10000])
+  assert.equal(reads,1)
+  rows=Array.from({length:10000},(_,i)=>({n:i+1,text:i===0?'':'station'}))
+  reads=0
+  assert.deepEqual((await run('summary')).map(h=>h.page),[2,1668,3335,5001,6668,8335])
+  assert.ok(reads<=6)
+  const stop=new AbortController()
+  const pending=run('station',stop.signal)
+  stop.abort()
+  await assert.rejects(pending,{name:'AbortError'})
 })
