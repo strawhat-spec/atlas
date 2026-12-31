@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ATLAS — Reading room</title>
-<link rel="stylesheet" href="/reader.css?v=3a">
-<script type="module" src="/reader.mjs?v=preview2"></script>
+<link rel="stylesheet" href="/reader.css?v=library3">
+<script type="module" src="/reader.mjs?v=library3"></script>
 </head>
 <body>
 <header><a class="brand" href="/" aria-label="Atlas home"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M1 32 18 3v29h-5V20L6 32zM22 3l17 29H22z"/></svg>ATLAS</a>
@@ -30,6 +30,12 @@
 <small>02 &nbsp; / &nbsp; On this device</small><h1>Library</h1>
 <p>Choose up to three sources to read together.</p>
 <div class="strip"><input id="filter" type="search" aria-label="Find a source" placeholder="Find by title"><button id="open">Open selection →</button></div>
+<div class="actions">
+<label>Show <select id="sourceKind"><option value="all">All sources</option><option value="pdf">Original PDFs</option><option value="text">Text only</option><option value="large">Large books</option><option value="picked">Selected sources</option></select></label>
+<label>Sort <select id="sourceOrder"><option value="saved">Library order</option><option value="title">Title A–Z</option><option value="pages">Most pages</option></select></label>
+<button id="resetView" class="plain">Reset filters</button>
+</div>
+<p id="viewCount" class="hint" role="status"></p>
 <div id="items"></div>
 <div class="strip"><button class="paper" id="backup">Save library copy</button><button class="paper" id="recover">Import library copy</button>
 <dialog id="importPreview" aria-labelledby="previewTitle">
