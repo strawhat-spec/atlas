@@ -189,10 +189,22 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),l
         p.click('#backup')
     data=dl.value.path()
     p.on('dialog',lambda d:d.accept())
+    before=p.locator('.book').count()
+    p.set_input_files('#restore',data)
+    p.wait_for_selector('#status:text("already in your library")')
+    assert p.locator('.book').count()==before
+    # A duplicate text import must keep the exact original, including PDF metadata.
+    original_button=p.get_by_role('button',name='Save original PDF',exact=True)
+    with p.expect_download() as original:
+        original_button.click()
+    assert original.value.suggested_filename==pdf.name
+    assert original.value.path().read_bytes()==pdf.read_bytes()
     p.click('#erase')
     p.wait_for_selector('#items p')
     p.set_input_files('#restore',data)
     p.wait_for_selector('.book')
+    assert p.locator('.book').count()==before
+    assert original_button.count()==0
     p.click('nav a[href="/"]')
     view('small')
     p.fill('#name','Field notes')
@@ -475,3 +487,7 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),l
 import subprocess
 import sys
 subprocess.run([sys.executable, 'long_test.py', '64'], check=True)
+
+# Check conflicts and preservation of incremental book progress in the same CI run.
+subprocess.run([sys.executable, 'backup_browser_test.py'], check=True,
+               env={**os.environ, 'CHROME_BIN': os.getenv('CHROME_BIN', '/usr/bin/google-chrome')})
