@@ -262,3 +262,19 @@ test('large book scans skip absent keys and summary buckets without losing spars
   stop.abort()
   await assert.rejects(pending,{name:'AbortError'})
 })
+
+test('hybrid ranking keeps a second source while collapsing repeated headers within one book',()=>{
+  const pool=Array.from({length:10},(_,i)=>({id:'a',page:i+1,lex:1,text:'Forest '+(i%7)}))
+  pool.push({id:'b',page:5,lex:0,text:'Forest 1'},{id:'c',page:3,lex:0,text:'Unrelated'})
+  const hits=combine(pool,[1,.9,.8,.7,.6,.5,.4,.3,.3,.3,.55,.03])
+  assert.equal(hits.length,6)
+  assert.equal(hits[0].page,1)
+  assert.equal(hits.at(-1).id,'b')
+  assert.equal(new Set(hits.map(h=>h.id+h.text)).size,6)
+})
+test('large selections retain original page numbers through keyword fallback',async()=>{
+  const docs=[{id:'a',pages:Array(45).fill('Blue river station.')},{id:'b',pages:['','River station.']}]
+  const result=await search(null,docs,'blue river station','',null,true,new AbortController().signal,()=>{})
+  assert.deepEqual(result.hits.map(h=>[h.id,h.page]),[['a',1],['b',2]])
+  assert.match(result.label,/keyword/)
+})
