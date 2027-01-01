@@ -600,3 +600,24 @@ test('short and scoped search distinguish signed quantities and joined units',as
    assert.equal(excerpt({text:docs[0].pages.join(' ')},question).text,docs[0].pages[1])
  }
 })
+
+test('unpunctuated native and OCR labels remain eligible for exact and generated citations',()=>{
+ const label='Pickup location Cedar Grove'
+ const sentence='Rail service runs daily.'
+ for(const text of [label+'\n\n'+sentence,sentence+'\n\n'+label]){
+   const hit={id:'route',page:1500,text}
+   assert.deepEqual(excerpt(hit,'Cedar'),{...hit,text:label})
+   assert.deepEqual(reference(hit,'Pickup location Cedar Grove [1].',1,'Where?'),{...hit,text:label})
+   assert.equal(excerpt(hit,'rail service').text,sentence)
+ }
+ const table='Meet at the station.\n\nRoute length 37 km\n\nPage 2 of 8'
+ assert.equal(excerpt({text:table},'37km').text,'Route length 37 km')
+})
+test('matching prose beats headings on ties and memory cannot promote unrelated rows',()=>{
+ const sentence='Cedar station opens daily.'
+ const hit={text:'Cedar station\n\n'+sentence+'\n\nViolet Bridge\n\nPage 2 of 8'}
+ assert.equal(excerpt(hit,'Cedar station').text,sentence)
+ assert.equal(excerpt(hit,'Why?','Violet Bridge').text,sentence)
+ assert.equal(excerpt(hit,'Page 2').text,sentence)
+ assert.equal(excerpt({text:'Violet Bridge\n\nCedar station'},'Cedar').text,'Cedar station')
+})

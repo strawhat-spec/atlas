@@ -75,12 +75,19 @@ export async function streamAnswer(response,progress){
 export function excerpt(hit,question,prior='',generated=false){
   const terms=new Set(words(question)), context=new Set(words(prior))
   const pieces=hit.text.split(/\n{2,}/).map(s=>s.trim()).filter(Boolean)
-  const body=pieces.filter(s=>/[.!?。！？]/u.test(s))
-  const sentences=(body.length?body:pieces).flatMap(s=>Array.from(
-    new Intl.Segmenter('en',{granularity:'sentence'}).segment(s),part=>part.segment))
-  const hasStatement=sentences.some(t=>/[.!。！]$/u.test(t.trim()))
-  // Keep a numeric query aligned with the same evidence as its preview.
   const quantities=new Set(measurements(question))
+  const punctuated=s=>/[.!?。！？]/u.test(s)
+  const body=pieces.filter(punctuated)
+  const segmenter=new Intl.Segmenter('en',{granularity:'sentence'})
+  const sentences=(body.length?body:pieces).flatMap(s=>Array.from(
+    segmenter.segment(s),part=>part.segment))
+  const hasStatement=sentences.some(t=>/[.!。！]$/u.test(t.trim()))
+  // Scanned labels and table rows often lack punctuation. Keep directly
+  // matching rows eligible, after prose so headings lose lexical ties.
+  if(body.length&&body.length<pieces.length)for(const row of pieces){
+    if(punctuated(row)||/^(?:page\s*)?\d+(?:\s*(?:of|\/)\s*\d+)?$/i.test(row))continue
+    if(words(row).some(w=>terms.has(w))||measurementMatches(quantities,row))sentences.push(row)
+  }
   let text='',score=-1,matched=0
   for(const part of sentences){
     const candidate=part.trim()
