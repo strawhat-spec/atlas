@@ -1,4 +1,4 @@
-import {nativeText,createOCR,scanPage} from './layout.mjs'
+import {pageText,createOCR,scanPage} from './layout.mjs'
 import {words,overviewQuery} from './retrieval.mjs'
 export const MAX_PAGES=10000
 export const MAX_BYTES=512*1024*1024
@@ -109,15 +109,12 @@ export async function bindBook(db,doc,ui){
         draw()
         const n=position
         const page=await bounded(pdf.getPage(n))
-        let text,boxes
         try{
-          text=nativeText((await bounded(page.getTextContent())).items)
-          if(!text){
+          const {items}=await bounded(page.getTextContent())
+          const {text,boxes}=await bounded(pageText(page,items,async()=>{
             worker??=await bounded(createOCR())
-            const result=await bounded(scanPage(page,worker,cache))
-            text=result.text
-            boxes=result.boxes
-          }
+            return scanPage(page,worker,cache)
+          }))
           if(text.length>100000)throw Error('Page exceeds the safe text limit.')
           await checkpoint(db,doc,{text,n},boxes)
           done.add(n)

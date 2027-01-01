@@ -455,3 +455,32 @@ test('unrelated footers and incomplete or crossing lines stay outside paired PDF
    assert.equal(nativeText([...items,last]).replace(/\s+/g,' '),base.replace(/\s+/g,' ')+' '+last.str)
  }
 })
+
+test('page labels do not suppress scanned body text or its highlight boxes',async()=>{
+ const {pageText}=await import('./layout.mjs')
+ const ops={paintImageXObject:1,paintInlineImageXObject:2,paintImageXObjectRepeat:3}
+ const result={text:'The final station is Maple.',boxes:[{start:21,len:5}]}
+ for(const op of Object.values(ops)){
+   const page={getOperatorList:async()=>({fnArray:[4,op,5]})}
+   for(const str of ['Page 1','7','p. 19','2 of 50','Page 6 / 120']){
+     const items=[{str,height:8,transform:[8,0,0,8,190,5]}]
+     const read=await pageText(page,items,async()=>result,ops)
+     assert.equal(read,result)
+     for(const text of ['',str,'1']){
+       assert.deepEqual(await pageText(page,items,async()=>({text,boxes:[]}),ops),{text:str})
+     }
+   }
+ }
+})
+test('native text avoids extra PDF work and image-free folios skip OCR',async()=>{
+ const {pageText}=await import('./layout.mjs')
+ const items=str=>[{str,height:12,transform:[12,0,0,12,50,100]}]
+ const unexpected=()=>assert.fail('unexpected OCR or drawing inspection')
+ for(const str of ['Page 2 of the report','12 km','-12%','The station is Cedar.']){
+   assert.deepEqual(await pageText({getOperatorList:unexpected},items(str),unexpected),{text:str})
+ }
+ const page={getOperatorList:async()=>({fnArray:[7,8]})}
+ assert.deepEqual(await pageText(page,items('Page 11'),unexpected,{paintImageXObject:1}),{text:'Page 11'})
+ const result={text:'Scanned page',boxes:[]}
+ assert.equal(await pageText({getOperatorList:unexpected},[],async()=>result),result)
+})
