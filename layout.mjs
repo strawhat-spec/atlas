@@ -166,6 +166,21 @@ export function nativeSpans(items,pageText){
   return saved===spaced.text?spaced:current
 }
 
+// A digital page number can hide an otherwise image-only page. Inspect
+// drawing operators only for folios, keeping ordinary native pages cheap.
+const folio=/^(?:p(?:age)?\.?\s*)?\d{1,5}(?:\s*(?:of|\/)\s*\d{1,5})?$/i
+export async function pageText(page,items,scan,ops){
+  const text=nativeText(items)
+  if(!text)return scan()
+  if(!folio.test(text))return {text}
+  ops??=(await import('/pdf.mjs')).OPS
+  const {fnArray}=await page.getOperatorList()
+  if(!fnArray.some(op=>op===ops.paintImageXObject||op===ops.paintInlineImageXObject||
+    op===ops.paintImageXObjectRepeat))return {text}
+  const result=await scan()
+  return result.text&&!folio.test(result.text)?result:{text}
+}
+
 export function scanText(blocks,width,height){
   const lines=[]
   for(const block of blocks||[])for(const para of block.paragraphs||[])for(const line of para.lines||[]){

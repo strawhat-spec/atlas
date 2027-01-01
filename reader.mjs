@@ -3,7 +3,7 @@ import {makeCopy,mergeLibrary} from './backup.mjs'
 import {recall,chapters,search,release,semanticLine} from './research.mjs'
 let chapter=null
 import {inspect,openPDF,bindBook,readPage,pageRange,searchBook} from './long.mjs'
-import {nativeText,nativeSpans,createOCR,scanPage} from './layout.mjs'
+import {pageText,nativeSpans,createOCR,scanPage} from './layout.mjs'
 import {rank,supported,reference,studyExtract,excerpt,streamAnswer,overviewQuery,words} from './retrieval.mjs?v=3a2'
 const $=id=>document.getElementById(id)
 const el=(name,text='')=>Object.assign(document.createElement(name),{textContent:text})
@@ -115,15 +115,13 @@ async function extract(file,scans={}){
       status('Reading page '+i+' of '+pdf.numPages+'…')
       const page=await limit(pdf.getPage(i))
       const content=await limit(page.getTextContent())
-      let text=nativeText(content.items)
-      if(!text){
+      const {text,boxes}=await limit(pageText(page,content.items,async()=>{
         if(Object.keys(scans).length>=10)throw Error('Split scans into files of up to 10 scanned pages.')
         status('Reading scan '+i+' of '+pdf.numPages+' · English OCR on this device…')
         worker??=await limit(createOCR())
-        const result=await limit(scanPage(page,worker))
-        scans[i]=result.boxes
-        text=result.text
-      }
+        return scanPage(page,worker)
+      },pdfjs.OPS))
+      if(boxes)scans[i]=boxes
       pages.push(text)
       page.cleanup()
       if(pages.join('').length>250000)throw Error('Split the document into shorter parts.')
