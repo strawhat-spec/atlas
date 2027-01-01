@@ -85,7 +85,25 @@ function wrappedProse(group){
       lines.some((s,i)=>i&&/^\p{Ll}/u.test(s)&&!/[.!?:;]$/.test(lines[i-1]))
   })
 }
-function readingRows(items){
+// The left paragraph can outlast its neighbor. Only move a complete
+// continuation that stays in the left column at the same line spacing.
+function leftContinuation(rows,end,[left,right]){
+  if(!/[.!?]$/.test(right.text)||/[.!?:;]$/.test(left.text))return end
+  const h=left.h
+  for(let j=end;j<rows.length;j++){
+    const row=rows[j],gap=rows[j-1].y-row.y
+    if(gap<.75*h||gap>1.75*h||Math.abs(row.h-h)>.2*h||
+      Math.abs(row.runs[0].item.transform[4]-left.x)>.6*h)break
+    const inside=row.runs.every(({item})=>horizontal(item)&&
+      item.transform[4]>=left.x-.6*h&&item.transform[4]+item.width<=right.x-h)
+    if(!inside)break
+    const text=runText(row.runs)
+    if(j===end&&!/^\p{Ll}/u.test(text))break
+    if(/[.!?]$/.test(text))return j+1
+  }
+  return end
+}
+function readingRows(items,legacy=false){
   const rows=[]
   let row
   for(const run of nativeRuns(readingAxes(items))){
@@ -109,7 +127,12 @@ function readingRows(items){
     const group=end-i>=3&&pairs.slice(i,end)
     if(group&&wrappedProse(group)){
       group[0][1].breakBefore=true
-      for(const k of [0,1])for(const pair of group)ordered.push(pair[k])
+      for(const pair of group)ordered.push(pair[0])
+      if(!legacy){
+        const stop=leftContinuation(rows,end,group.at(-1))
+        while(end<stop)ordered.push(rows[end++])
+      }
+      for(const pair of group)ordered.push(pair[1])
     }else for(let j=i;j<end;j++)ordered.push(rows[j])
     i=end
   }
@@ -133,6 +156,9 @@ export function nativeSpans(items,pageText){
   const current=offsets(readingRows(items).flatMap(row=>row.runs))
   const saved=pageText?.replace(/\s+/g,' ')
   if(!saved||saved===current.text)return current
+  // Previously, trailing left lines followed the entire right column.
+  const prior=offsets(readingRows(items,true).flatMap(row=>row.runs))
+  if(saved===prior.text)return prior
   // Older citations follow stream order, with or without font-run joins.
   const stream=offsets(nativeRuns(items))
   if(saved===stream.text)return stream
