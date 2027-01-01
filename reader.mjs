@@ -2,7 +2,7 @@ import {answerBody} from './answers.mjs'
 import {makeCopy,mergeLibrary} from './backup.mjs'
 import {recall,chapters,search,release,semanticLine} from './research.mjs'
 let chapter=null
-import {inspect,openPDF,bindBook,readPage,pageRange,searchBook} from './long.mjs'
+import {inspect,reindexFile,openPDF,bindBook,readPage,pageRange,searchBook} from './long.mjs'
 import {pageText,nativeSpans,createOCR,scanPage} from './layout.mjs'
 import {rank,supported,reference,studyExtract,excerpt,streamAnswer,overviewQuery,words} from './retrieval.mjs?v=3a2'
 const $=id=>document.getElementById(id)
@@ -150,7 +150,7 @@ async function importFile(f,single){
 }
 async function add(list){
   checkDocs([...docs,...list])
-  if(list.some(d=>!d.total&&docs.some(old=>old.pages.join('\n')===d.pages.join('\n'))))throw Error('Already imported. Open the library.')
+  if(list.some(d=>!d.total&&docs.some(old=>old.id!==d.reindexedFrom&&old.pages.join('\n')===d.pages.join('\n'))))throw Error('Already imported. Open the library.')
   docs.unshift(...list)
   try{await shelf(true)}catch(e){docs.splice(0,list.length);throw e}
   if(list[0].total)sessionStorage.setItem("atlasAutostart",list[0].id)
@@ -214,6 +214,22 @@ function library(){
   const clear=button('Clear selection',()=>{picked.clear();draw()})
   clear.className='paper'
   $('items').before(clear)
+  async function reindex(doc){
+    if(!confirm('Create a separate searchable copy of “'+doc.name+'”? This uses extra device storage. The original, bookmarks and conversations will stay unchanged.'))return
+    $('library').inert=true
+    try{
+      const file=reindexFile(doc,docs)
+      status('Reindexing a copy on this device…')
+      const copy=await importFile(file,true)
+      if(!copy.total&&copy.pages.length===doc.pages.length&&copy.pages.every((s,i)=>s===doc.pages[i])&&
+        JSON.stringify(copy.scans)===JSON.stringify(doc.scans||{})){
+        status('The saved text and highlights are already current. No copy was added.')
+        return
+      }
+      copy.reindexedFrom=doc.id
+      await add([copy])
+    }finally{$('library').inert=false}
+  }
   function sync(){
     const shown=$('items').querySelectorAll('.book').length
     const hidden=picked.size-$('items').querySelectorAll('input:checked').length
@@ -273,7 +289,10 @@ function library(){
         row.append(progress,button('Resume page '+position+' of '+total,()=>openDocs([d],true)),
           button('Forget position',()=>{forgetPosition(d.id);draw()}))
       }
-      if(d.pdf instanceof Blob)row.append(button('Save original PDF',()=>save(d.name,d.pdf)))
+      if(d.pdf instanceof Blob){
+        row.append(button('Save original PDF',()=>save(d.name,d.pdf)))
+        row.append(button('Reindex as copy',()=>reindex(d)))
+      }
       row.append(button('Remove',async()=>{
         if(!confirm('Remove this source and its conversations?'))return
         docs=docs.filter(x=>x.id!==d.id)

@@ -6,6 +6,15 @@ export function validate(size,count){
   if(size>MAX_BYTES)throw Error('Choose a PDF up to 512 MiB.')
   if(count>MAX_PAGES)throw Error('Choose a PDF up to 10,000 pages.')
 }
+// Reindex through the ordinary importer with a fresh identity. The original
+// checkpoints, chat references and reading position stay on their source ID.
+export function reindexFile(doc,docs){
+  if(!(doc.pdf instanceof Blob))throw Error('This source has no saved PDF.')
+  if(docs.some(d=>d.reindexedFrom===doc.id))throw Error('Open the existing reindexed copy in Library.')
+  if(docs.length>=20)throw Error('Reindexing needs a free library slot. Keep up to 20 sources.')
+  const stem=doc.name.replace(/\.pdf$/i,'').slice(0,160)
+  return new File([doc.pdf],stem+' (reindexed).pdf',{type:'application/pdf',lastModified:doc.pdf.lastModified??0})
+}
 // A local Blob range transport avoids an additional full-file ArrayBuffer on
 // the UI thread. PDF.js still needs address space for its own document cache.
 export async function openPDF(file){

@@ -484,3 +484,25 @@ test('native text avoids extra PDF work and image-free folios skip OCR',async()=
  const result={text:'Scanned page',boxes:[]}
  assert.equal(await pageText({getOperatorList:unexpected},[],async()=>result),result)
 })
+
+test('reindex prepares a separate named PDF without changing its source or progress',async()=>{
+ const {reindexFile}=await import('./long.mjs')
+ const pdf=new File(['original bytes'],'Atlas.pdf',{lastModified:42})
+ const doc=Object.freeze({id:'original',name:pdf.name,total:12,pdf,pages:[]})
+ const copy=reindexFile(doc,[doc])
+ assert.notEqual(copy,pdf)
+ assert.equal(copy.name,'Atlas (reindexed).pdf')
+ assert.equal(copy.lastModified,42)
+ assert.equal(await copy.text(),'original bytes')
+ assert.equal(copy.type,'application/pdf')
+ assert.equal(doc.pdf.name,'Atlas.pdf')
+ assert.equal(doc.total,12)
+ assert.ok(reindexFile({...doc,name:'a'.repeat(179)},[]).name.length<=180)
+})
+test('reindex rejects missing originals, full shelves and repeat copies',async()=>{
+ const {reindexFile}=await import('./long.mjs')
+ const doc={id:'book',name:'Report.pdf',pdf:new Blob(['pdf'])}
+ assert.throws(()=>reindexFile({id:'plain'},[]),/no saved PDF/)
+ assert.throws(()=>reindexFile(doc,Array(20).fill(doc)),/free library slot/)
+ assert.throws(()=>reindexFile(doc,[doc,{id:'new',reindexedFrom:'book'}]),/existing reindexed copy/)
+})
