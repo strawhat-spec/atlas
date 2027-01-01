@@ -68,18 +68,32 @@ export async function readPage(db,id,n){
   const [page,boxes]=await Promise.all(['pages','boxes'].map(t=>request(store(db,t).get(key))))
   return {page,boxes}
 }
-function checkpoint(db,doc,page,boxes){
+export function checkpoint(db,doc,page,boxes){
   return new Promise((resolve,reject)=>{
     const tx=db.transaction(['books','pages','boxes'],'readwrite')
+    let failure,removed=false
+    tx.oncomplete=resolve
+    tx.onerror=event=>{failure??=event.target.error}
+    tx.onabort=()=>{
+      if(removed)return reject(Error('This book is no longer in the library. Reopen Library.'))
+      const quota=[failure,tx.error].some(error=>error?.name==='QuotaExceededError')
+      const hint=quota?'Browser storage full. Free space without clearing site data, then select Resume.':
+        'Check browser storage, then select Resume.'
+      reject(Error('Page '+page.n+' was not saved. '+hint))
+    }
     const get=tx.objectStore('books').get(doc.id)
     get.onsuccess=()=>{
-      if(get.result!==doc.total){tx.abort();return}
+      if(get.result!==doc.total){removed=true;tx.abort();return}
       const key=[doc.id,page.n]
-      tx.objectStore('pages').put(page,key)
-      if(boxes)tx.objectStore('boxes').put(boxes,key)
+      try{
+        tx.objectStore('pages').put(page,key)
+        if(boxes)tx.objectStore('boxes').put(boxes,key)
+      }catch(error){
+        // A synchronous write failure must roll back the other half too.
+        failure=error
+        tx.abort()
+      }
     }
-    tx.oncomplete=resolve
-    tx.onabort=()=>reject(Error('Could not save page. Check storage or reopen the book.'))
   })
 }
 export function nextPage(done,total,from){
@@ -149,11 +163,12 @@ export async function bindBook(db,doc,ui){
       const locked=async lock=>{
         if(!lock)throw Error('Already indexing in another tab. Reopen here later.')
         const saved=await request(store(db,'pages').getAllKeys(pageRange(doc.id)))
+        done.clear()
         for(const key of saved)done.add(key[1])
         await process()
       }
       if(navigator.locks)await navigator.locks.request('atlas-'+doc.id,{ifAvailable:true},locked)
-      else await process()
+      else await locked(true)
     }catch(e){message=e.message||'Import interrupted. Resume to try again.'}
     finally{active=false;paused=true;draw()}
   }
