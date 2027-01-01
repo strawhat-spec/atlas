@@ -326,3 +326,32 @@ test('10,000 indexed pages retain a late phrase ahead of scattered terms and his
   assert.equal(hits.length,6)
   assert.equal(reads,Math.ceil(10000/32))
 })
+
+test('citation preview distinguishes signed quantities and units with identical word tokens',()=>{
+  const q='What was the measured change?'
+  for(const [wrong,right,claim] of [
+    ['−12%','12 percent','12%'],
+    ['12%','−12%','-12 percent'],
+    ['12 kg','12 km','12km'],
+    ['2 hours','2 days','2 days']
+  ]){
+    const sentence='The measured change was '+right+'.'
+    const other='The measured change was '+wrong+'.'
+    const answer='The measured change was '+claim+' [1].'
+    for(const text of [other+' '+sentence,sentence+' '+other]){
+      const hit={id:'source',page:77,text}
+      assert.equal(supported(answer,[hit]),answer)
+      assert.deepEqual(reference(hit,answer,1,q),{...hit,text:sentence})
+    }
+  }
+})
+test('measurement ranking preserves lexical ties, grouped citations and exact mode',()=>{
+  const hit={text:'Harbor covers 12 km. Riverside covers 12 km.'}
+  assert.equal(reference(hit,'Riverside covers 12 km [1].',1,'Distance?').text,'Riverside covers 12 km.')
+  const other={text:'Harbor covers −12 km. Harbor covers 3 km.'}
+  const answer='Harbor covers 12 km and 3 km [1, 2].'
+  assert.ok(supported(answer,[hit,other]))
+  assert.equal(reference(other,supported(answer,[hit,other]),2,'Harbor').text,'Harbor covers 3 km.')
+  assert.equal(reference(other,answer,3,'Harbor').text,'')
+  assert.equal(excerpt(other,'Harbor covers').text,'Harbor covers −12 km.')
+})
