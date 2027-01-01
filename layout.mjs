@@ -207,6 +207,45 @@ export async function createOCR(){
     langPath:root,cacheMethod:'none',errorHandler:()=>{}
   })
 }
+// OCR sees the rotated canvas. Map its normalized boxes back into the
+// original PDF viewport so previews and stored citations stay aligned.
+export function originalBox(box,turns){
+  const {x,y,w,h}=box
+  switch(turns){
+    case 1:return {...box,x:y,y:1-x-w,w:h,h:w}
+    case 2:return {...box,x:1-x-w,y:1-y-h}
+    case 3:return {...box,x:1-y-h,y:x,w:h,h:w}
+    default:return box
+  }
+}
+export function clearerScan(first,candidate){
+  return candidate.confidence>=80&&candidate.confidence-first.confidence>=15&&
+    (candidate.text?.match(/[a-z]{2,}/gi)?.length??0)>=3
+}
+async function recognizeScan(canvas,worker){
+  const read=async image=>(await worker.recognize(image,{}, {text:true,blocks:true})).data
+  const first=await read(canvas)
+  const {width,height}=canvas
+  // Limit extra passes to low-confidence pages with some detected ink.
+  if(first.confidence<70&&first.text?.trim()){
+    const image=document.createElement('canvas')
+    try{
+      for(const turns of height>width?[1,3,2]:[2,1,3]){
+        image.width=turns%2?height:width
+        image.height=turns%2?width:height
+        const ctx=image.getContext('2d')
+        ctx.translate(image.width/2,image.height/2)
+        ctx.rotate(turns*Math.PI/2)
+        ctx.drawImage(canvas,-width/2,-height/2)
+        const candidate=await read(image)
+        if(!clearerScan(first,candidate))continue
+        const result=scanText(candidate.blocks,image.width,image.height)
+        if(result.boxes.length)return {text:result.text,boxes:result.boxes.map(b=>originalBox(b,turns))}
+      }
+    }finally{image.width=image.height=0}
+  }
+  return scanText(first.blocks,width,height)
+}
 export async function scanPage(page,worker,cache){
   const size=page.getViewport({scale:1})
   const viewport=page.getViewport({scale:Math.min(1900/Math.max(size.width,size.height),Math.max(2,900/Math.max(size.width,size.height)))})
@@ -226,8 +265,7 @@ export async function scanPage(page,worker,cache){
       cache.width=canvas.width
       cache.pixels=pixels
     }else if(cache)cache.pixels=null
-    const {data}=await worker.recognize(canvas,{}, {text:true,blocks:true})
-    const result=scanText(data.blocks,canvas.width,canvas.height)
+    const result=await recognizeScan(canvas,worker)
     if(cache)cache.result=result
     return result
   }finally{canvas.width=canvas.height=0}

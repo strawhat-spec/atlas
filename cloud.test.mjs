@@ -545,3 +545,24 @@ test('checkpoint reports page and recovery steps for write and commit quota fail
      /Page 4.*storage full.*without clearing site data.*Resume/)
  }
 })
+
+test('quarter-turn OCR highlights retain word offsets in original page coordinates',async()=>{
+ const {originalBox}=await import('./layout.mjs')
+ const box={start:12,len:5,x:.125,y:.25,w:.25,h:.125}
+ for(const [turns,x,y,w,h] of [[0,.125,.25,.25,.125],[1,.25,.625,.125,.25],
+   [2,.625,.625,.25,.125],[3,.625,.125,.125,.25]]){
+   const result=originalBox(box,turns)
+   assert.deepEqual(result,{...box,x,y,w,h})
+   assert.deepEqual(originalBox(result,(4-turns)%4),box)
+ }
+})
+test('rotated OCR requires a meaningful sentence fragment and a clear confidence gain',async()=>{
+ const {clearerScan}=await import('./layout.mjs')
+ const candidate={text:'The station is Cedar.',confidence:80}
+ assert.ok(clearerScan({confidence:65},candidate))
+ assert.equal(clearerScan({confidence:66},candidate),false)
+ for(const text of ['','Page 2','?? x R','two words',undefined]){
+   assert.equal(clearerScan({confidence:10},{...candidate,text}),false)
+ }
+ assert.equal(clearerScan({confidence:15},{...candidate,confidence:79}),false)
+})
