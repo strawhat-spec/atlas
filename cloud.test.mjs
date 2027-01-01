@@ -415,3 +415,43 @@ test('keep original order for short, tabular, misaligned, or already column-orde
  for(const page of [items.slice(0,4),table,uneven,[0,2,4,1,3,5].map(i=>items[i])])
    assert.equal(nativeText(page).replace(/\s+/g,' '),page.map(item=>item.str).join(' '))
 })
+
+test('uneven PDF columns retain complete paragraphs and saved citation coordinates',async()=>{
+ const {nativeSpans}=await import('./layout.mjs')
+ for(const [u,v] of [[1,0],[0,1],[-1,0],[0,-1]]){
+   const items=columnFixture(u,v)
+   items[4].str='sunrise at the distant'
+   for(const str of ['village located just beyond','the hills of Cedar Grove.']){
+     const t=items[4].transform.slice()
+     const n=items.length-5
+     t[4]=items[4].transform[4]+17*n*v
+     t[5]=items[4].transform[5]-17*n*u
+     items.push({...items[4],str,transform:t})
+   }
+   const left='The expedition reached the northern platform just before sunrise at the distant village located just beyond the hills of Cedar Grove.'
+   const right='The laboratory measured the water temperature during the storm near Maple Bridge.'
+   const page=nativeText(items)
+   assert.equal(page,left+'\n\n'+right)
+   assert.equal(excerpt({text:page},'Cedar Grove').text,left)
+   for(const order of [[0,2,4,6,7,1,3,5],[0,2,4,1,3,5,6,7]]){
+     const saved=order.map(i=>items[i].str).join(' ')
+     const {text,spans}=nativeSpans(items,saved)
+     assert.equal(text,saved)
+     for(const [i,span] of spans.entries()){
+       assert.equal(span.item,items[order[i]])
+       assert.equal(text.slice(span.start,span.start+span.s.length),span.s)
+     }
+   }
+ }
+})
+test('unrelated footers and incomplete or crossing lines stay outside paired PDF prose',()=>{
+ const items=columnFixture()
+ items[4].str='sunrise at the distant'
+ const base=nativeText(items)
+ const tail={...items[4],str:'village of Cedar Grove.',transform:[13,0,0,13,635,989]}
+ for(const change of [{str:'Copyright notice.'},{str:'unfinished fragment'},{width:300},
+   {transform:[13,0,0,13,635,790]},{dir:'rtl'},{transform:[13,0,0,13,914,989]}]){
+   const last={...tail,...change}
+   assert.equal(nativeText([...items,last]).replace(/\s+/g,' '),base.replace(/\s+/g,' ')+' '+last.str)
+ }
+})
