@@ -74,29 +74,53 @@ export async function* passages(db,docs,chapter,signal){
   }
 }
 
-let worker,idle
+let worker,idle,cancel
 export function release(){
   clearTimeout(idle)
   worker?.terminate()
   worker=null
+  cancel?.()
 }
-function semantic(query,texts,signal){
+function semantic(query,texts,signal,onState=()=>{}){
   signal.throwIfAborted()
+  if(cancel)release()
+  clearTimeout(idle)
+  if(!worker){
+    onState('loading')
+    worker=new Worker('/semantic.mjs',{type:'module'})
+  }
+  const active=worker
   return new Promise((resolve,reject)=>{
-    clearTimeout(idle)
-    worker??=new Worker('/semantic.mjs',{type:'module'})
     const finish=(error,scores)=>{
+      if(cancel!==stop)return
+      cancel=null
       clearTimeout(timeout)
       signal.removeEventListener('abort',abort)
-      if(error){release();reject(error)}
-      else{idle=setTimeout(release,90000);resolve(scores)}
+      active.onmessage=active.onerror=active.onmessageerror=null
+      if(error){
+        release()
+        onState(error.name==='AbortError'?'idle':'fallback')
+        reject(error)
+      }else{
+        onState('ready')
+        idle=setTimeout(()=>{release();onState('idle')},90000)
+        resolve(scores)
+      }
     }
     const timeout=setTimeout(()=>finish(Error('Semantic search timed out.')),90000)
     const abort=()=>finish(signal.reason)
+    const stop=()=>finish(new DOMException('Search stopped.','AbortError'))
+    cancel=stop
     signal.addEventListener('abort',abort,{once:true})
-    worker.onerror=()=>finish(Error('Semantic worker could not start.'))
-    worker.onmessage=({data})=>finish(data.error?Error(data.error):null,data.scores)
-    worker.postMessage({query,texts})
+    active.onerror=active.onmessageerror=()=>finish(Error('Semantic worker failed.'))
+    active.onmessage=({data})=>{
+      if(data?.stage==='verified'||data?.stage==='searching'){onState(data.stage);return}
+      const scores=data?.scores
+      if(!Array.isArray(scores)||scores.length!==texts.length||!scores.every(Number.isFinite)){
+        finish(Error('Invalid semantic results.'))
+      }else finish(null,scores)
+    }
+    try{active.postMessage({query,texts})}catch(error){finish(error)}
   })
 }
 
@@ -132,7 +156,7 @@ export function combine(candidates,scores){
 
 // Bound the candidate pool even on a 10,000-page book. Sample across the
 // selection plus top lexical results, never retaining the full text index.
-export async function search(db,docs,q,prior,chapter,hybrid,signal,notify){
+export async function search(db,docs,q,prior,chapter,hybrid,signal,notify,onState=()=>{}){
   const summary=overviewQuery(q),terms=new Set(words(q)),context=new Set(words(prior).slice(0,18))
   const quantities=new Set(measurements(q))
   let top=[],sample=[],count=0
@@ -174,17 +198,19 @@ export async function search(db,docs,q,prior,chapter,hybrid,signal,notify){
   try{
     const follow=/\b(it|they|them|that|those|its|this|he|she|there|more|why|their)\b/i.test(q)
     const query=follow&&prior?q+' '+prior.slice(0,160):q
-    const scores=await semantic(query,pool.map(h=>h.text),signal)
+    const scores=await semantic(query,pool.map(h=>h.text),signal,onState)
     return {hits:combine(pool,scores),label:'Hybrid · '+pool.length+' of '+count+' passages compared by meaning'}
   }catch(e){
     signal.throwIfAborted()
+    if(e.name==='AbortError')throw e
+    onState('fallback')
     return {hits:shortlist(top,6),label:'Model unavailable · keyword results only'}
   }
 }
 
 // If no query terms occur in the winning passage, compare its sentences
 // instead of silently quoting the first sentence.
-export async function semanticLine(hit,q,signal){
+export async function semanticLine(hit,q,signal,onState){
   if(!(hit.similarity>=.26))return null
   const tokens=new Set(words(q))
   if(words(hit.text).some(w=>tokens.has(w)))return null
@@ -192,7 +218,7 @@ export async function semanticLine(hit,q,signal){
     new Intl.Segmenter('en',{granularity:'sentence'}).segment(p),s=>s.segment.trim()
   )).filter(s=>s.length>=8&&/[.!。！]$/u.test(s)).slice(0,16)
   if(!lines.length)return null
-  const scores=await semantic(q,lines,signal)
+  const scores=await semantic(q,lines,signal,onState)
   const best=Math.max(...scores)
   if(best<.22)throw Error('No close sentence found. Try another phrase.')
   return {...hit,text:lines[scores.indexOf(best)]}

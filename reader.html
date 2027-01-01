@@ -70,9 +70,10 @@
 <div id="tools">
 <button id="compareOpen" class="paper" hidden>Compare sources</button>
 <button class="paper" id="chapters">Chapters</button>
-<button id="hybrid" class="paper" aria-pressed="false" title="Local meaning and keyword search. Downloads about 34 MB on first use.">Hybrid search</button>
+<button id="hybrid" class="paper" aria-pressed="false" title="Local meaning and keyword search. Downloads about 35 MB on first use.">Hybrid search</button>
 <button id="memory" class="paper" aria-pressed="true">Memory on</button>
 </div>
+<div id="modelInfo" hidden><a href="/privacy#model" target="_blank" rel="noopener">Hugging Face · MiniLM</a> <span id="modelState" role="status"></span></div>
 <dialog id="contents"><form method="dialog"><button class="paper">Close ×</button></form>
 <small>Reading scope</small><h2>Chapters</h2><p class="hint">Choose a chapter, then send a blank summary or ask a question. Check the detected page boundaries.</p>
 <div id="sections"></div></dialog>
@@ -85,7 +86,10 @@
 <p id="notice" class="hint"></p></section>
 <section id="privacy" hidden><small>04 &nbsp; / &nbsp; Privacy</small><h1>Your documents</h1>
 <h2>In this browser</h2><p>ATLAS keeps the original PDF and extracts text locally. Pages without text use English OCR on this device. Check recognized words against the original scan. Large books open individually. Large-book progress and chats are excluded from text copies. You can download original PDFs from Library. Importing a text copy keeps your existing library. Your library and the last 30 answers per selection live in this browser profile. Anyone with access to this profile can read them. There is no account or automatic sync. Save a copy before clearing site data.</p>
-<h2>When you ask</h2><p>Hybrid search downloads MiniLM and runs locally. Its temporary vector cache clears after inactivity. Turning memory off excludes earlier exchanges from new questions. Summarise gives a study paragraph about your question or a sampled overview if the question is empty. Exact from the book searches extracted text on this device. When you choose Send, the question, up to six excerpts and up to four short exchanges chosen from the last eight AI replies in this scope when memory is on go to Cloudflare Workers AI for processing by Llama 3.3. For a short document the excerpts may cover the entire text. Passages are selected automatically. Do not submit confidential, personal or restricted material.</p>
+<h2 id="model">Local search model</h2>
+<p>Hybrid search uses <a href="https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2" rel="noreferrer">all-MiniLM-L6-v2</a> from Hugging Face, in <a href="https://huggingface.co/Xenova/all-MiniLM-L6-v2" rel="noreferrer">Xenova’s quantized ONNX format</a>. ATLAS serves the model, tokenizer and runtime itself. The first search downloads about 35 MB. ATLAS checks both model files before comparing passages locally. Your text is not sent to Hugging Face.</p>
+<p>After 90 seconds of inactivity or when you switch off Hybrid search, ATLAS releases the model and temporary vectors. If the model cannot load, keyword search remains available. <a href="/model-notice.txt">Model notice</a> · <a href="/model-license.txt">Apache 2.0 license</a></p>
+<h2>When you ask</h2><p> Turning memory off excludes earlier exchanges from new questions. Summarise gives a study paragraph about your question or a sampled overview if the question is empty. Exact from the book searches extracted text on this device. When you choose Send, the question, up to six excerpts and up to four short exchanges chosen from the last eight AI replies in this scope when memory is on go to Cloudflare Workers AI for processing by Llama 3.3. For a short document the excerpts may cover the entire text. Passages are selected automatically. Do not submit confidential, personal or restricted material.</p>
 <h2>Removal</h2><p>Removing a source also removes its conversations from the library. Copies previously downloaded remain on your device. ATLAS has no server-side document database. Cloudflare processes requests and network information for delivery and abuse prevention.</p>
 <a href="https://developers.cloudflare.com/workers-ai/platform/data-usage/">Cloudflare data use ↗</a></section>
 </main>
