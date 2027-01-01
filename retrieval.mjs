@@ -78,7 +78,10 @@ export function excerpt(hit,question,prior='',generated=false){
   const sentences=(body.length?body:pieces).flatMap(s=>Array.from(
     new Intl.Segmenter('en',{granularity:'sentence'}).segment(s),part=>part.segment))
   const hasStatement=sentences.some(t=>/[.!。！]$/u.test(t.trim()))
-  let text='',score=-1
+  // Tokenization drops signs and may split units. For generated previews,
+  // rank shared normalized measurements first, then use the lexical score.
+  const quantities=generated?new Set(measurements(question)):null
+  let text='',score=-1,matched=0
   for(const part of sentences){
     const candidate=part.trim()
     if(hasStatement&&/[?？]$/u.test(candidate))continue
@@ -92,9 +95,15 @@ export function excerpt(hit,question,prior='',generated=false){
     const action=question.match(/\b(?:must|should|can|will|does|did)\b(.+?)(?:\s+(?:at|to|from|for|on|in)\b|[?.!]|$)/i)
     if(!generated&&action&&words(candidate).includes(words(action[1]).at(-1)))n+=4
     if(n>0&&/^(?:a|an|the)?\s*[^.!?]{1,65}\s+(?:is|means|refers to)\s/i.test(candidate)&&/what (?:is|are)|define/i.test(generated?prior:question))n+=4
-    if(n>score){score=n;text=candidate}
+    let coverage=0
+    if(quantities?.size){
+      for(const value of new Set(measurements(candidate)))if(quantities.has(value))coverage++
+    }
+    if(coverage>matched||(coverage===matched&&n>score)){
+      matched=coverage;score=n;text=candidate
+    }
   }
-  return generated&&score<=0?{...hit,text:''}:text?{...hit,text}:hit
+  return generated&&!matched&&score<=0?{...hit,text:''}:text?{...hit,text}:hit
 }
 export function grounded(raw,hits){
   // Normalize grouped IDs and a citation placed on its own line.
