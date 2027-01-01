@@ -1,4 +1,4 @@
-import {words,overviewQuery} from './retrieval.mjs'
+import {words,overviewQuery,measurements,measurementMatches} from './retrieval.mjs'
 import {pageRange} from './long.mjs'
 
 export function recall(turns,q,scope=''){
@@ -134,6 +134,7 @@ export function combine(candidates,scores){
 // selection plus top lexical results, never retaining the full text index.
 export async function search(db,docs,q,prior,chapter,hybrid,signal,notify){
   const summary=overviewQuery(q),terms=new Set(words(q)),context=new Set(words(prior).slice(0,18))
+  const quantities=new Set(measurements(q))
   let top=[],sample=[],count=0
   const cap=summary?6:40
   const stream=()=>passages(db,docs,chapter,signal)
@@ -142,7 +143,8 @@ export async function search(db,docs,q,prior,chapter,hybrid,signal,notify){
     if(!summary){
       let score=0
       for(const w of new Set(words(h.text)))score+=terms.has(w)?1:context.has(w)?.12:0
-      h.lex=Math.min(1,score/Math.max(1,terms.size))
+      score+=3*measurementMatches(quantities,h.text)
+      h.lex=Math.min(1,score/Math.max(1,terms.size+3*quantities.size))
       if(h.lex>0){
         top.push(h)
         top.sort((a,b)=>b.lex-a.lex)

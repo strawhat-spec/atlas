@@ -566,3 +566,37 @@ test('rotated OCR requires a meaningful sentence fragment and a clear confidence
  }
  assert.equal(clearerScan({confidence:15},{...candidate,confidence:79}),false)
 })
+
+test('signed amount on the last of 10,000 pages wins over repeated opposite values',async t=>{
+ const {searchBook}=await import('./long.mjs')
+ const old=globalThis.IDBKeyRange
+ t.after(()=>{if(old===undefined)delete globalThis.IDBKeyRange;else globalThis.IDBKeyRange=old})
+ globalThis.IDBKeyRange={bound:([,lo],[,hi])=>({lo,hi})}
+ const correct='Attendance changed by −12%.'
+ const db={transaction:()=>({objectStore:()=>({getAll({lo,hi},limit){
+   const result=[]
+   for(let n=lo;n<=hi&&result.length<limit;n++){
+     const text='Report '+n+'. Attendance changed by 12%.'+(n===10000?' '+correct:'')
+     result.push({n,text})
+   }
+   const req={result}
+   queueMicrotask(()=>req.onsuccess())
+   return req
+ }})})}
+ const q='Attendance changed by -12%'
+ const hits=await searchBook(db,{id:'book',total:10000},q,'Report 1',new AbortController().signal)
+ assert.equal(hits.length,6)
+ assert.equal(hits[0].page,10000)
+ assert.equal(excerpt(hits[0],q).text,correct)
+})
+test('short and scoped search distinguish signed quantities and joined units',async()=>{
+ for(const [q,wrong,right] of [['-12 percent','12 percent','−12%'],['12%','-12%','12%'],['37km','37 kg','37 km']]){
+   const docs=[{id:'a',pages:['Measured '+wrong+'.','Measured '+right+'.']}]
+   const question='Measured '+q
+   const hits=rank(docs,question)
+   assert.equal(hits[0].page,2)
+   const scoped=await search(null,docs,question,'',null,false,new AbortController().signal,()=>{})
+   assert.equal(scoped.hits[0].page,2)
+   assert.equal(excerpt({text:docs[0].pages.join(' ')},question).text,docs[0].pages[1])
+ }
+})

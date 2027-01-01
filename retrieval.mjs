@@ -13,6 +13,7 @@ export function rank(docs,question,previous=''){
     }
   })
   if(!chunks.length)return []
+  const quantities=new Set(measurements(question))
   const ask=[...new Set(words(question))]
   const prior=[...new Set(words(previous))].slice(0,18)
   const overview=overviewQuery(question)
@@ -28,7 +29,7 @@ export function rank(docs,question,previous=''){
   const vocabulary=[...new Set([...ask,...prior])]
   const bags=chunks.map(c=>new Set(words(c.text)))
   const weights=vocabulary.map(w=>Math.log(1+(chunks.length+1)/(1+bags.filter(b=>b.has(w)).length))*(ask.includes(w)?1:.24))
-  const ranked=chunks.map((c,i)=>({c,score:vocabulary.reduce((s,w,k)=>s+(bags[i].has(w)?weights[k]:0),0)}))
+  const ranked=chunks.map((c,i)=>({c,score:3*measurementMatches(quantities,c.text)+vocabulary.reduce((s,w,k)=>s+(bags[i].has(w)?weights[k]:0),0)}))
     .sort((a,b)=>b.score-a.score).filter(r=>r.score>0)
   // Preserve evidence from each selected source before filling the remaining slots.
   const best=docs.map(d=>ranked.find(r=>r.c.id===d.id)).filter(Boolean)
@@ -78,9 +79,8 @@ export function excerpt(hit,question,prior='',generated=false){
   const sentences=(body.length?body:pieces).flatMap(s=>Array.from(
     new Intl.Segmenter('en',{granularity:'sentence'}).segment(s),part=>part.segment))
   const hasStatement=sentences.some(t=>/[.!。！]$/u.test(t.trim()))
-  // Tokenization drops signs and may split units. For generated previews,
-  // rank shared normalized measurements first, then use the lexical score.
-  const quantities=generated?new Set(measurements(question)):null
+  // Keep a numeric query aligned with the same evidence as its preview.
+  const quantities=new Set(measurements(question))
   let text='',score=-1,matched=0
   for(const part of sentences){
     const candidate=part.trim()
@@ -95,10 +95,9 @@ export function excerpt(hit,question,prior='',generated=false){
     const action=question.match(/\b(?:must|should|can|will|does|did)\b(.+?)(?:\s+(?:at|to|from|for|on|in)\b|[?.!]|$)/i)
     if(!generated&&action&&words(candidate).includes(words(action[1]).at(-1)))n+=4
     if(n>0&&/^(?:a|an|the)?\s*[^.!?]{1,65}\s+(?:is|means|refers to)\s/i.test(candidate)&&/what (?:is|are)|define/i.test(generated?prior:question))n+=4
-    let coverage=0
-    if(quantities?.size){
-      for(const value of new Set(measurements(candidate)))if(quantities.has(value))coverage++
-    }
+    const shared=measurementMatches(quantities,candidate)
+    if(!generated)n+=3*shared
+    const coverage=generated?shared:0
     if(coverage>matched||(coverage===matched&&n>score)){
       matched=coverage;score=n;text=candidate
     }
@@ -119,10 +118,18 @@ export function grounded(raw,hits){
 // Reject missing evidence and numbers absent from the cited passages.
 // Lexical checks cannot prove entailment. Keep the source accessible.
 // A number by itself cannot support a different unit or sign.
-function measurements(text){
+export function measurements(text){
   const tokens=text.normalize('NFKC').replaceAll('−','-').toLowerCase()
     .match(/[+-]?\d+(?:[.,]\d+)*\s*(?:%|percent(?:age)?\b|(?:km|cm|mm|mg|kg|ml|ms|gb|mb|kb|hz|mhz|ghz|kw|years?|months?|weeks?|days?|hours?|minutes?|seconds?)\b)/gu)||[]
   return tokens.map(x=>x.replace(/\s/g,'').replace(/percent(age)?$/,'%').replace(/(year|month|week|day|hour|minute|second)s$/,'$1').replace(/^\+/, ''))
+}
+// Count distinct signed amounts once. Skip scanning candidate text on
+// ordinary queries, including long books with thousands of pages.
+export function measurementMatches(quantities,text){
+  if(!quantities.size)return 0
+  let matches=0
+  for(const value of new Set(measurements(text)))if(quantities.has(value))matches++
+  return matches
 }
 // Keep each citation group coupled to the prose immediately before it.
 function citationGroups(paragraph){

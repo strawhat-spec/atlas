@@ -1,5 +1,5 @@
 import {pageText,createOCR,scanPage} from './layout.mjs'
-import {words,overviewQuery} from './retrieval.mjs'
+import {words,overviewQuery,measurements,measurementMatches} from './retrieval.mjs'
 export const MAX_PAGES=10000
 export const MAX_BYTES=512*1024*1024
 export function validate(size,count){
@@ -192,6 +192,7 @@ export async function bindBook(db,doc,ui){
 export async function searchBook(db,doc,q,prior,signal){
   const terms=words(q),query=new Set(terms),previous=new Set(words(prior).slice(-18))
   const phrase=query.size>1?' '+terms.join(' ')+' ':''
+  const quantities=new Set(measurements(q))
   const weight=previous.size+1
   const summary=overviewQuery(q)
   let top=[],count=0
@@ -225,6 +226,8 @@ export async function searchBook(db,doc,q,prior,signal){
         // neighboring terms over scattered mentions, even with prior context.
         // Padding avoids partial tokens. Keep the source quotation untouched.
         if(phrase&&score>=query.size*weight&&(' '+tokens.join(' ')+' ').includes(phrase))score+=weight
+        // Match the sign and unit even if a conflicting quantity has an exact lexical phrase.
+        score+=3*weight*measurementMatches(quantities,text)
         if(score&&(top.length<6||score>top[5].score)){
           // Keep only six candidate keys, retaining the first original citation.
           const key=text.replace(/\s+/gu,' ')

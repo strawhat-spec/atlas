@@ -4,7 +4,7 @@ import {recall,chapters,search,release,semanticLine} from './research.mjs'
 let chapter=null
 import {inspect,reindexFile,openPDF,bindBook,readPage,pageRange,searchBook} from './long.mjs'
 import {pageText,nativeSpans,createOCR,scanPage} from './layout.mjs'
-import {rank,supported,reference,studyExtract,excerpt,streamAnswer,overviewQuery,words} from './retrieval.mjs?v=3a2'
+import {rank,supported,reference,studyExtract,excerpt,streamAnswer,overviewQuery,words,measurements,measurementMatches} from './retrieval.mjs?v=3a2'
 const $=id=>document.getElementById(id)
 const el=(name,text='')=>Object.assign(document.createElement(name),{textContent:text})
 const status=text=>{$('status').textContent=text}
@@ -666,9 +666,9 @@ async function send(){
     }else hits=book?await searchBook(db,book,q,prior,controller.signal):rank(selected,q,prior)
     if(!hits.length)throw Error((info?info+' · ':'')+'No match. Try another term.')
     controller.signal.throwIfAborted()
-    const terms=words(q)
+    const terms=words(q),quantities=new Set(measurements(q))
     const followUp=/\b(it|they|them|that|those|its|this|he|she|there|more|why|their)\b/i.test(q)
-    if(!hits.some(h=>h.similarity>=.26)&&!overviewQuery(q)&&terms.length&&!followUp&&!hits.some(h=>words(h.text).some(w=>terms.includes(w))))
+    if(!hits.some(h=>h.similarity>=.26)&&!overviewQuery(q)&&terms.length&&!followUp&&!hits.some(h=>words(h.text).some(w=>terms.includes(w))||measurementMatches(quantities,h.text)))
       throw Error('No matching text. Try words from the document.')
     timer=setTimeout(()=>controller.abort(),55000)
     let answer='',kind='answer',rawUnsupported=false
