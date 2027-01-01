@@ -506,3 +506,42 @@ test('reindex rejects missing originals, full shelves and repeat copies',async()
  assert.throws(()=>reindexFile(doc,Array(20).fill(doc)),/free library slot/)
  assert.throws(()=>reindexFile(doc,[doc,{id:'new',reindexedFrom:'book'}]),/existing reindexed copy/)
 })
+
+test('checkpoint reports page and recovery steps for write and commit quota failures',async()=>{
+ const {checkpoint}=await import('./long.mjs')
+ for(const step of ['pages','boxes','request','commit','removed','other','success']){
+   const get={result:step==='removed'?undefined:12}
+   const writes=[]
+   const quota=new DOMException('No space','QuotaExceededError')
+   let aborted=false
+   const tx={
+     objectStore:table=>({get:()=>get,put:(value,key)=>{
+       if(step===table)throw quota
+       writes.push([table,key])
+     }}),
+     abort(){aborted=true;this.onabort()}
+   }
+   const db={transaction:(names,mode)=>{
+     assert.deepEqual(names,['books','pages','boxes'])
+     assert.equal(mode,'readwrite')
+     return tx
+   }}
+   const pending=checkpoint(db,{id:'a',total:12},{text:'Maple',n:4},[])
+   get.onsuccess()
+   if(step==='success'){
+     tx.oncomplete()
+     await pending
+     assert.deepEqual(writes,[['pages',['a',4]],['boxes',['a',4]]])
+     continue
+   }
+   if(step==='request')tx.onerror({target:{error:quota}})
+   if(step==='commit')tx.error=quota
+   if(['request','commit','other'].includes(step))tx.abort()
+   assert.ok(aborted)
+   if(step==='removed'){
+     assert.deepEqual(writes,[])
+     await assert.rejects(pending,/no longer in the library/)
+   }else await assert.rejects(pending,step==='other'?/Page 4.*Check browser storage.*Resume/:
+     /Page 4.*storage full.*without clearing site data.*Resume/)
+ }
+})
