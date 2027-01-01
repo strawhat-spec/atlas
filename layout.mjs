@@ -8,7 +8,7 @@ export function layout(lines){
     if(last){
       const scale=Math.max(last.h,line.h)
       const gap=Math.abs(last.y-line.y)
-      const separated=gap>1.75*scale || scale>1.24*Math.min(last.h,line.h) ||
+      const separated=line.breakBefore||gap>1.75*scale || scale>1.24*Math.min(last.h,line.h) ||
         (last.text.length<55 && !/[.!?:,;]$/.test(last.text) && gap>1.45*scale && /^[A-Z]/.test(s))
       text+=separated?'\n\n':' '
     }
@@ -36,39 +36,108 @@ function* nativeRuns(items){
     previous=!item.hasEOL&&!/\s$/.test(item.str)&&horizontal(item)?item:null
   }
 }
-export function nativeText(items){
-  const lines=[]
-  let line
-  for(const {item,s,join} of nativeRuns(items)){
-    const y=item.transform[5],h=Math.max(1,item.height)
-    if(!line||Math.abs(line.y-y)>h*.55){
-      line={text:s,y,h}
-      lines.push(line)
-    }else line.text+=(join?'':' ')+s
+// Project uniform quarter-turn pages onto the reading axes. Keep the original
+// item for rendering, since PDF.js already applies its rotation on the canvas.
+function readingAxes(items){
+  const first=items.find(i=>i.str?.trim())
+  if(!first)return items
+  const [a,b]=first.transform
+  if((a>=0&&!b)||(a&&b))return items
+  const u=Math.sign(a),v=Math.sign(b)
+  const result=[]
+  for(const item of items){
+    if(!item.str?.trim()){result.push(item);continue}
+    const [A,B,C,D,x,y]=item.transform
+    if(item.dir!=='ltr'||Math.sign(A)!==u||Math.sign(B)!==v||u*C+v*D!==0)return items
+    result.push({...item,original:item,transform:[u*A+v*B,0,0,u*D-v*C,u*x+v*y,u*y-v*x]})
   }
-  return layout(lines).text
+  return result
 }
 
-// Keep the rendered page offsets aligned with the stored index. Old indexes
-// inserted a space at every font boundary and may contain saved citations.
-export function nativeSpans(items,pageText){
-  let text=''
-  const spans=[]
-  for(const {item,s,join} of nativeRuns(items)){
-    if(text&&!join)text+=' '
-    spans.push({item,start:text.length,s})
-    text+=s
-  }
-  const saved=pageText?.replace(/\s+/g,' ')
-  if(saved&&saved!==text&&saved===spans.map(run=>run.s).join(' ')){
-    text=saved
-    let offset=0
-    for(const span of spans){
-      span.start=offset
-      offset+=span.s.length+1
+// A wide gap alone could be a table. Require repeated aligned gutters,
+// substantial prose and a wrapped sentence on both sides before reordering.
+function splitRow(row){
+  let cut=0
+  for(let i=0;i<row.runs.length;i++){
+    const {item}=row.runs[i]
+    if(!horizontal(item))return
+    if(i){
+      const prev=row.runs[i-1].item
+      const gap=item.transform[4]-prev.transform[4]-prev.width
+      if(gap< -row.h)return
+      if(gap>2.5*row.h){
+        if(cut)return
+        cut=i
+      }
     }
   }
+  if(!cut)return
+  const sides=[row.runs.slice(0,cut),row.runs.slice(cut)]
+  return sides.map(runs=>({...row,runs,x:runs[0].item.transform[4],text:runText(runs)}))
+}
+function runText(runs){
+  return runs.map(({s,join},i)=>i&&!join?' '+s:s).join('')
+}
+function wrappedProse(group){
+  return [0,1].every(k=>{
+    const lines=group.map(pair=>pair[k].text)
+    return lines.every(s=>s.split(/\s+/).length>=3)&&
+      lines.some((s,i)=>i&&/^\p{Ll}/u.test(s)&&!/[.!?:;]$/.test(lines[i-1]))
+  })
+}
+function readingRows(items){
+  const rows=[]
+  let row
+  for(const run of nativeRuns(readingAxes(items))){
+    const y=run.item.transform[5],h=Math.max(1,run.item.height)
+    if(!row||Math.abs(row.y-y)>h*.55){
+      row={runs:[],y,h}
+      rows.push(row)
+    }
+    row.runs.push(run)
+  }
+  const pairs=rows.map(splitRow),ordered=[]
+  for(let i=0;i<rows.length;){
+    const first=pairs[i],h=rows[i].h
+    let end=i+1
+    if(first)while(pairs[end]){
+      const gap=rows[end-1].y-rows[end].y
+      if(gap<.75*h||gap>1.75*h||Math.abs(rows[end].h-h)>.2*h||
+        pairs[end].some((side,k)=>Math.abs(side.x-first[k].x)>.6*h))break
+      end++
+    }
+    const group=end-i>=3&&pairs.slice(i,end)
+    if(group&&wrappedProse(group)){
+      group[0][1].breakBefore=true
+      for(const k of [0,1])for(const pair of group)ordered.push(pair[k])
+    }else for(let j=i;j<end;j++)ordered.push(rows[j])
+    i=end
+  }
+  return ordered
+}
+export function nativeText(items){
+  return layout(readingRows(items).map(row=>({...row,text:row.text??runText(row.runs)}))).text
+}
+
+function offsets(runs,spaceAll=false){
+  let text=''
+  const spans=[]
+  for(const {item,s,join} of runs){
+    if(text&&(spaceAll||!join))text+=' '
+    spans.push({item:item.original??item,start:text.length,s})
+    text+=s
+  }
   return {text,spans}
+}
+export function nativeSpans(items,pageText){
+  const current=offsets(readingRows(items).flatMap(row=>row.runs))
+  const saved=pageText?.replace(/\s+/g,' ')
+  if(!saved||saved===current.text)return current
+  // Older citations follow stream order, with or without font-run joins.
+  const stream=offsets(nativeRuns(items))
+  if(saved===stream.text)return stream
+  const spaced=offsets(nativeRuns(items),true)
+  return saved===spaced.text?spaced:current
 }
 
 export function scanText(blocks,width,height){

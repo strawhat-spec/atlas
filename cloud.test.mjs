@@ -381,3 +381,37 @@ test('preserve PDF word boundaries across real gaps, line breaks, whitespace and
  assert.equal(nativeText([a,{str:' '},b]),'East West')
  assert.equal(nativeText([a,{...b,str:' West'}]),'East West')
 })
+
+const columnFixture=(u=1,v=0)=>[
+ ['The expedition reached the','The laboratory measured the'],
+ ['northern platform just before','water temperature during the'],
+ ['sunrise at Cedar Grove.','storm near Maple Bridge.']
+].flatMap((pair,i)=>pair.map((str,k)=>{
+ const x=35+279*k,y=440-i*17
+ return {str,dir:'ltr',height:13,width:165,transform:[u*13,v*13,-v*13,u*13,600+u*x-v*y,600+v*x+u*y]}
+}))
+test('row-interleaved prose reads down columns and highlights original PDF runs at quarter turns',async()=>{
+ const {nativeSpans}=await import('./layout.mjs')
+ for(const [u,v] of [[1,0],[0,1],[-1,0],[0,-1]]){
+   const items=columnFixture(u,v)
+   const text=nativeText(items)
+   assert.equal(text,'The expedition reached the northern platform just before sunrise at Cedar Grove.\n\nThe laboratory measured the water temperature during the storm near Maple Bridge.')
+   const saved=items.map(i=>i.str).join(' ')
+   for(const [page,order] of [[text,[0,2,4,1,3,5]],[saved,[0,1,2,3,4,5]]]){
+     const result=nativeSpans(items,page)
+     assert.equal(result.text,page.replace(/\s+/g,' '))
+     for(const [idx,span] of result.spans.entries()){
+       assert.equal(span.item,items[order[idx]])
+       assert.equal(result.text.slice(span.start,span.start+span.s.length),span.s)
+     }
+   }
+ }
+})
+test('keep original order for short, tabular, misaligned, or already column-ordered PDF text',()=>{
+ const items=columnFixture()
+ const table=items.map((item,i)=>i%2?{...item,str:'USD 20 million'}:item)
+ const uneven=columnFixture()
+ uneven[3].transform[4]+=40
+ for(const page of [items.slice(0,4),table,uneven,[0,2,4,1,3,5].map(i=>items[i])])
+   assert.equal(nativeText(page).replace(/\s+/g,' '),page.map(item=>item.str).join(' '))
+})
