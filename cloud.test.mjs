@@ -298,3 +298,31 @@ test('indexed search keeps new evidence ahead of repeated headers and old contex
   assert.equal(hits[1].text,'Maple guide')
   assert.equal((await run('why?'))[0].page,65)
 })
+
+test('10,000 indexed pages retain a late phrase ahead of scattered terms and history',async t=>{
+  const {searchBook}=await import('./long.mjs')
+  const old=globalThis.IDBKeyRange
+  t.after(()=>{if(old===undefined)delete globalThis.IDBKeyRange;else globalThis.IDBKeyRange=old})
+  globalThis.IDBKeyRange={bound:([,lo],[,hi])=>({lo,hi})}
+  let reads=0
+  const db={transaction:()=>({objectStore:()=>({getAll({lo,hi},limit){
+    assert.equal(limit,32)
+    reads++
+    const result=[]
+    for(let n=lo;n<=hi&&result.length<limit;n++){
+      const text=n===10000?'Cedar\nStation opens at dawn.':
+        n===1?'Cedar Stationary supplies. Station map.':
+        'Maple station serves the cedar forest. Trail '+n
+      result.push({n,text})
+    }
+    const req={result}
+    queueMicrotask(()=>req.onsuccess())
+    return req
+  }})})}
+  const hits=await searchBook(db,{id:'book',total:10000},'Cedar station','Maple forest trail',new AbortController().signal)
+  assert.equal(hits[0].page,10000)
+  assert.equal(hits[0].text,'Cedar\nStation opens at dawn.')
+  assert.equal(hits[1].page,2)
+  assert.equal(hits.length,6)
+  assert.equal(reads,Math.ceil(10000/32))
+})

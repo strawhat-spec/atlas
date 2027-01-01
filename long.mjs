@@ -169,7 +169,9 @@ export async function bindBook(db,doc,ui){
 }
 // Stream small batches of text without deserializing the OCR coordinates.
 export async function searchBook(db,doc,q,prior,signal){
-  const query=new Set(words(q)),previous=new Set(words(prior).slice(-18))
+  const terms=words(q),query=new Set(terms),previous=new Set(words(prior).slice(-18))
+  const phrase=query.size>1?' '+terms.join(' ')+' ':''
+  const weight=previous.size+1
   const summary=overviewQuery(q)
   let top=[],count=0
   // Walk stored keys, skipping gaps in partially indexed books. For
@@ -196,7 +198,12 @@ export async function searchBook(db,doc,q,prior,signal){
         }
         // One current term outweighs all memory terms. Memory still breaks ties
         // and supplies evidence when a follow-up contains only a pronoun.
-        for(const w of new Set(words(text)))score+=query.has(w)?previous.size+1:previous.has(w)?1:0
+        const tokens=words(text)
+        for(const w of new Set(tokens))score+=query.has(w)?weight:previous.has(w)?1:0
+        // Only full-coverage candidates can match the ordered query. Prefer
+        // neighboring terms over scattered mentions, even with prior context.
+        // Padding avoids partial tokens. Keep the source quotation untouched.
+        if(phrase&&score>=query.size*weight&&(' '+tokens.join(' ')+' ').includes(phrase))score+=weight
         if(score&&(top.length<6||score>top[5].score)){
           // Keep only six candidate keys, retaining the first original citation.
           const key=text.replace(/\s+/gu,' ')
