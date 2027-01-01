@@ -355,3 +355,29 @@ test('measurement ranking preserves lexical ties, grouped citations and exact mo
   assert.equal(reference(other,answer,3,'Harbor').text,'')
   assert.equal(excerpt(other,'Harbor covers').text,'Harbor covers −12 km.')
 })
+
+test('touching PDF font runs preserve exact words, signed values and source offsets',async()=>{
+ const item=(str,x,width,y=740)=>({str,dir:'ltr',height:16,width,transform:[16,0,0,16,x,y]})
+ const items=[item('The final station is Ce',40,153.84000000000003),item('dar',193.84,24.896),
+  item(' ',218.736,4.448),item('Grove.',223.184,48.016),
+  item('Attendance changed by -',40,177.888,700),item('12',217.888,17.792,700),item('%.',235.68,18.672,700)]
+ const page=nativeText(items)
+ assert.equal(page,'The final station is Cedar Grove.\n\nAttendance changed by -12%.')
+ const {nativeSpans}=await import('./layout.mjs')
+ const old='The final station is Ce dar Grove.\n\nAttendance changed by - 12 %.'
+ for(const saved of [page,old]){
+   const {text,spans}=nativeSpans(items,saved)
+   assert.equal(text,saved.replace(/\s+/g,' '))
+   for(const span of spans)assert.equal(text.slice(span.start,span.start+span.s.length),span.s)
+   assert.equal(spans[4].start,text.indexOf('12'))
+ }
+})
+test('preserve PDF word boundaries across real gaps, line breaks, whitespace and rotated text',()=>{
+ const a={str:'East',dir:'ltr',height:12,width:23,transform:[12,0,0,12,40,400]}
+ const b={...a,str:'West',transform:[12,0,0,12,63,400]}
+ for(const change of [{width:18},{width:29},{hasEOL:true},{str:'East '},{dir:'rtl'},
+   {transform:[0,12,-12,0,40,400]},{transform:[12,0,0,12,40,393]}])
+   assert.equal(nativeText([{...a,...change},b]),'East West')
+ assert.equal(nativeText([a,{str:' '},b]),'East West')
+ assert.equal(nativeText([a,{...b,str:' West'}]),'East West')
+})

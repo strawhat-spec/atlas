@@ -18,19 +18,57 @@ export function layout(lines){
   }
   return {text,boxes}
 }
+// PDF.js splits a word when its font changes. Only join abutting horizontal
+// runs on the same baseline. Whitespace and explicit line endings take priority.
+function horizontal(item){
+  const [a,b,c,d]=item.transform
+  return item.dir==='ltr'&&a>0&&d>0&&b===0&&c===0&&item.width>0
+}
+function* nativeRuns(items){
+  let previous
+  for(const item of items){
+    const s=item.str?.replace(/\s+/g,' ').trim()
+    if(!s){previous=null;continue}
+    const join=!!previous&&!/^\s/.test(item.str)&&horizontal(item)&&
+      Math.abs(previous.transform[5]-item.transform[5])<.1&&
+      Math.abs(previous.transform[4]+previous.width-item.transform[4])<.1
+    yield {item,s,join}
+    previous=!item.hasEOL&&!/\s$/.test(item.str)&&horizontal(item)?item:null
+  }
+}
 export function nativeText(items){
   const lines=[]
   let line
-  for(const item of items){
-    const s=item.str?.replace(/\s+/g,' ').trim()
-    if(!s)continue
+  for(const {item,s,join} of nativeRuns(items)){
     const y=item.transform[5],h=Math.max(1,item.height)
     if(!line||Math.abs(line.y-y)>h*.55){
       line={text:s,y,h}
       lines.push(line)
-    }else line.text+=' '+s
+    }else line.text+=(join?'':' ')+s
   }
   return layout(lines).text
+}
+
+// Keep the rendered page offsets aligned with the stored index. Old indexes
+// inserted a space at every font boundary and may contain saved citations.
+export function nativeSpans(items,pageText){
+  let text=''
+  const spans=[]
+  for(const {item,s,join} of nativeRuns(items)){
+    if(text&&!join)text+=' '
+    spans.push({item,start:text.length,s})
+    text+=s
+  }
+  const saved=pageText?.replace(/\s+/g,' ')
+  if(saved&&saved!==text&&saved===spans.map(run=>run.s).join(' ')){
+    text=saved
+    let offset=0
+    for(const span of spans){
+      span.start=offset
+      offset+=span.s.length+1
+    }
+  }
+  return {text,spans}
 }
 
 export function scanText(blocks,width,height){
