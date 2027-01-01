@@ -3,7 +3,7 @@ import {makeCopy,mergeLibrary} from './backup.mjs'
 import {recall,chapters,search,release,semanticLine} from './research.mjs'
 let chapter=null
 import {inspect,openPDF,bindBook,readPage,pageRange,searchBook} from './long.mjs'
-import {nativeText,createOCR,scanPage} from './layout.mjs'
+import {nativeText,nativeSpans,createOCR,scanPage} from './layout.mjs'
 import {rank,supported,reference,studyExtract,excerpt,streamAnswer,overviewQuery,words} from './retrieval.mjs?v=3a2'
 const $=id=>document.getElementById(id)
 const el=(name,text='')=>Object.assign(document.createElement(name),{textContent:text})
@@ -425,17 +425,9 @@ async function renderPage(file,n,match,boxes,pageText){
     canvas.setAttribute('aria-label','Original PDF page '+n)
     const {items}=await page.getTextContent()
     await page.render({canvasContext:ctx,viewport:view}).promise
-    let text=''
-    const spans=[]
-    for(const item of items){
-      const s=item.str?.replace(/\s+/g,' ').trim()
-      if(!s)continue
-      if(text)text+=' '
-      spans.push({item,start:text.length,s})
-      text+=s
-    }
+    const {text,spans}=boxes?{text:pageText}:nativeSpans(items,pageText)
     if(!boxes)match=match.replace(/\s+/g,' ')
-    const start=match?(boxes?pageText:text).indexOf(match):-1
+    const start=match?text.indexOf(match):-1
     let first
     ctx.globalCompositeOperation='multiply'
     ctx.fillStyle='#ffe28c'
