@@ -681,3 +681,14 @@ test('semantic worker validates results, retries failed loads, reuses and releas
  await assert.rejects(waiting,{name:'AbortError'})
  assert.equal(stopped,3)
 })
+
+test('long in-memory searches yield to cancellation and recover',async()=>{
+  const ctl=new AbortController()
+  const doc={id:'large',pages:Array.from({length:10000},(_,i)=>'River station '+i+' has daily train service.')}
+  const timer=setTimeout(()=>ctl.abort(),0)
+  try{
+    await assert.rejects(search(null,[doc],'train','',null,true,ctl.signal,()=>{}),{name:'AbortError'})
+  }finally{clearTimeout(timer)}
+  const result=await search(null,[{id:'small',pages:['River station.']}],'river','',null,false,new AbortController().signal)
+  assert.equal(result.hits[0].page,1)
+})
