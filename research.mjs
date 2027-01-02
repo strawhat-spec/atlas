@@ -65,12 +65,22 @@ export function splitPassages(text){
 }
 
 export async function* passages(db,docs,chapter,signal){
+  let deadline=performance.now()+12
   for(const d of docs)for await(const {n,text} of pages(db,d)){
     signal?.throwIfAborted()
     if(chapter&&n>chapter.end)break
     if(chapter&&n<chapter.start)continue
     const piece=text.slice(n===chapter?.start?chapter.offset:0,n===chapter?.end?chapter.until:undefined)
-    for(const part of splitPassages(piece))yield {id:d.id,page:n,text:part}
+    for(const part of splitPassages(piece)){
+      // In-memory books can otherwise keep the main thread in microtasks.
+      if(performance.now()>=deadline){
+        if(globalThis.scheduler?.yield)await globalThis.scheduler.yield()
+        else await new Promise(resolve=>setTimeout(resolve,0))
+        deadline=performance.now()+12
+      }
+      signal?.throwIfAborted()
+      yield {id:d.id,page:n,text:part}
+    }
   }
 }
 
@@ -184,6 +194,7 @@ export async function search(db,docs,q,prior,chapter,hybrid,signal,notify,onStat
       if(i++===Math.round(sample.length*(count-1)/(cap-1)))sample.push({...h,lex:0})
     }
   }
+  signal.throwIfAborted()
   if(summary)return {hits:sample,label:count>cap?'Sampled 6 of '+count+' passages':'All '+count+' passage'+(count===1?'':'s')}
   top=shortlist(top,12)
   if(!hybrid)return {hits:shortlist(top,6),label:'Chapter search'}
@@ -218,9 +229,10 @@ export async function semanticLine(hit,q,signal,onState){
     new Intl.Segmenter('en',{granularity:'sentence'}).segment(p),s=>s.segment.trim()
   )).filter(s=>s.length>=8&&/[.!。！]$/u.test(s)).slice(0,16)
   if(!lines.length)return null
-  const scores=await semantic(q,lines,signal,onState)
+  const distinct=[...new Set(lines)]
+  const scores=await semantic(q,distinct,signal,onState)
   const best=Math.max(...scores)
   if(best<.22)throw Error('No close sentence found. Try another phrase.')
-  return {...hit,text:lines[scores.indexOf(best)]}
+  return {...hit,text:distinct[scores.indexOf(best)]}
 }
 
