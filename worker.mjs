@@ -31,7 +31,13 @@ async function body(request){
 export default {
   async fetch(request,env){
     const url=new URL(request.url)
-    if(url.pathname==='/api/health')return Response.json({configured:!!(env.AI&&env.SITE_LIMIT&&env.READER_LIMIT)}, {headers})
+    if(url.pathname==='/api/health'){
+      if(request.method!=='GET')return fail(405,'Use GET.')
+      const origin='https://taimoor-strawhat.pages.dev'
+      const healthHeaders={...headers,Vary:'Origin'}
+      if(request.headers.get('origin')===origin)healthHeaders['Access-Control-Allow-Origin']=origin
+      return Response.json({configured:!!(env.AI&&env.SITE_LIMIT&&env.READER_LIMIT)},{headers:healthHeaders})
+    }
     if(!url.pathname.startsWith('/api/'))return env.ASSETS.fetch(request)
     if(url.pathname!=='/api/ask')return fail(404,'Unknown route.')
     if(request.method!=='POST')return fail(405,'Use POST.')

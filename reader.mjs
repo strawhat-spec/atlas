@@ -635,6 +635,17 @@ function mode(exact,summary=false){
   $('notice').textContent=exact?'Local matches only. Quotes preserve extracted wording.':
     'Send shares your question and excerpts with Cloudflare AI. Memory adds up to four short exchanges. Short files may be shared in full.'
 }
+function modelState(state){
+  const messages={
+    idle:'On demand · about 35 MB on first use',
+    loading:'Downloading and checking model files…',
+    verified:'Model files verified · starting local runtime…',
+    searching:'Comparing passages on this device…',
+    ready:'Verified · running on this device',
+    fallback:'Unavailable · keyword search only. Retry with your next search.'
+  }
+  $('modelState').textContent=messages[state]
+}
 async function send(){
   if(controller)return
   status('')
@@ -660,7 +671,7 @@ async function send(){
   try{
     $('stop').hidden=false
     if(chapter||hybrid){
-      const result=await search(db,selected,q,prior,chapter,hybrid,controller.signal,text=>draft.lastChild.textContent=text)
+      const result=await search(db,selected,q,prior,chapter,hybrid,controller.signal,text=>draft.lastChild.textContent=text,modelState)
       hits=result.hits
       info=[chapter?.title,result.label].filter(Boolean).join(' · ')
     }else hits=book?await searchBook(db,book,q,prior,controller.signal):rank(selected,q,prior)
@@ -692,7 +703,7 @@ async function send(){
     if(!answer){
       const best=hits[0]
       if(!exact&&rawUnsupported)throw Error('No supported answer. Try naming the topic or use Exact from the book.')
-      hits=[(exact&&await semanticLine(best,q,controller.signal))||excerpt(best,q,prior)]
+      hits=[(exact&&await semanticLine(best,q,controller.signal,modelState))||excerpt(best,q,prior)]
       answer=hits[0].text+' [1]'
       kind=exact?'quote':'fallback'
     }else if(kind!=='extract'){
@@ -931,7 +942,9 @@ async function reader(){
       status('')
     }else{
       if(!on)release()
-      status(on?'Hybrid search uses a local model. First search downloads about 34 MB.':'')
+      $('modelInfo').hidden=!on
+      modelState('idle')
+      status('')
     }
   }
   window.addEventListener('pagehide',release)

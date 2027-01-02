@@ -621,3 +621,63 @@ test('matching prose beats headings on ties and memory cannot promote unrelated 
  assert.equal(excerpt(hit,'Page 2').text,sentence)
  assert.equal(excerpt({text:'Violet Bridge\n\nCedar station'},'Cedar').text,'Cedar station')
 })
+
+test('only portfolio GET health exposes the configuration boolean across origins',async()=>{
+ const allowed='https://taimoor-strawhat.pages.dev'
+ const read=(origin,method='GET',env={})=>worker.fetch(new Request(base+'/api/health',{method,headers:{origin}}),env)
+ const key='Access-Control-Allow-Origin'
+ const ok=await read(allowed,'GET',{AI:{},SITE_LIMIT:good,READER_LIMIT:good})
+ assert.equal(ok.headers.get(key),allowed)
+ assert.equal(ok.headers.get('vary'),'Origin')
+ assert.deepEqual(await ok.json(),{configured:true})
+ assert.deepEqual(await (await read(allowed)).json(),{configured:false})
+ for(const origin of ['null',allowed+'.example.org','http://taimoor-strawhat.pages.dev'])
+   assert.equal((await read(origin)).headers.get(key),null)
+ for(const method of ['POST','HEAD','OPTIONS']){
+   const response=await read(allowed,method)
+   assert.equal(response.status,405)
+   assert.equal(response.headers.get(key),null)
+ }
+ const denied=await ask(data,allowed)
+ assert.equal(denied.status,403)
+ assert.equal(denied.headers.get(key),null)
+})
+
+test('semantic worker validates results, retries failed loads, reuses and releases sessions',async t=>{
+ const {release}=await import('./research.mjs')
+ const old=globalThis.Worker
+ t.after(()=>{release();if(old===undefined)delete globalThis.Worker;else globalThis.Worker=old})
+ const states=[]
+ let started=0,stopped=0,reply={scores:[NaN]}
+ globalThis.Worker=class{
+   constructor(){started++}
+   terminate(){stopped++}
+   postMessage(){
+     this.onmessage({data:{stage:'verified'}})
+     this.onmessage({data:{stage:'searching'}})
+     if(reply)this.onmessage({data:reply})
+   }
+ }
+ const run=signal=>search(null,[{id:'a',pages:['Rail service runs daily.']}],'rail','',null,true,signal,()=>{},state=>states.push(state))
+ const ctrl=new AbortController()
+ assert.match((await run(ctrl.signal)).label,/keyword/)
+ assert.equal(states.at(-1),'fallback')
+ assert.equal(stopped,1)
+ reply={scores:[.85]}
+ assert.match((await run(ctrl.signal)).label,/Hybrid/)
+ assert.deepEqual(states.slice(-4),['loading','verified','searching','ready'])
+ await run(ctrl.signal)
+ assert.equal(started,2)
+ reply=null
+ const pending=run(ctrl.signal)
+ await new Promise(resolve=>setImmediate(resolve))
+ ctrl.abort()
+ await assert.rejects(pending,{name:'AbortError'})
+ assert.equal(stopped,2)
+ assert.equal(states.at(-1),'idle')
+ const waiting=run(new AbortController().signal)
+ await new Promise(resolve=>setImmediate(resolve))
+ release()
+ await assert.rejects(waiting,{name:'AbortError'})
+ assert.equal(stopped,3)
+})
