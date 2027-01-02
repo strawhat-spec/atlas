@@ -1,5 +1,6 @@
 name: Cloud reader
 on:
+  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
@@ -8,7 +9,7 @@ permissions:
   contents: read
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   browser:
     runs-on: ubuntu-latest
@@ -31,3 +32,34 @@ jobs:
       - run: python -m pip install playwright==1.55.0 reportlab==4.4.4
       - name: Check desktop and mobile PDF import, privacy and restore with intercepted inference
         run: python browser_test.py
+
+  publish:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.CLOUDFLARE_ACCOUNT_ID != '' && vars.ATLAS_AUTO_DEPLOY != 'false'
+    needs: browser
+    environment: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-fund --no-audit && npm run verify
+      - name: Publish the current tested main revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_ATLAS_TOKEN }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing production Worker token"; exit 1; }
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA" || exit 1
+          ./node_modules/.bin/wrangler deploy --config wrangler.jsonc --name atlas-strawhat-spec --keep-vars
+      - name: Verify live reader and AI configuration without consuming inference quota
+        run: |
+          base=https://atlas-strawhat-spec.itztaimoor207.workers.dev
+          curl -fsS --retry 3 --max-time 15 "$base/" -o /dev/null
+          curl -fsS --retry 3 --max-time 15 "$base/api/health" | jq -e '.configured == true'
