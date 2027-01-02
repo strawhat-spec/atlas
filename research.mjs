@@ -169,6 +169,7 @@ export function combine(candidates,scores){
 export async function search(db,docs,q,prior,chapter,hybrid,signal,notify,onState=()=>{}){
   const summary=overviewQuery(q),terms=new Set(words(q)),context=new Set(words(prior).slice(0,18))
   const quantities=new Set(measurements(q))
+  const phrases=Array.from(q.matchAll(/["“]([^"”]{3,160})["”]/gu),m=>m[1].trim().replace(/\s+/gu,' ').toLowerCase()).filter(p=>p.length>=3).slice(0,4)
   let top=[],sample=[],count=0
   const cap=summary?6:40
   const stream=()=>passages(db,docs,chapter,signal)
@@ -179,6 +180,11 @@ export async function search(db,docs,q,prior,chapter,hybrid,signal,notify,onStat
       for(const w of new Set(words(h.text)))score+=terms.has(w)?1:context.has(w)?.12:0
       score+=3*measurementMatches(quantities,h.text)
       h.lex=Math.min(1,score/Math.max(1,terms.size+3*quantities.size))
+      if(phrases.length){
+        const source=h.text.toLowerCase().replace(/\s+/gu,' ')
+        const found=phrases.filter(p=>source.includes(p)).length
+        h.lex=h.lex*.65+.35*found/phrases.length
+      }
       if(h.lex>0){
         top.push(h)
         top.sort((a,b)=>b.lex-a.lex)
@@ -225,11 +231,18 @@ export async function semanticLine(hit,q,signal,onState){
   if(!(hit.similarity>=.26))return null
   const tokens=new Set(words(q))
   if(words(hit.text).some(w=>tokens.has(w)))return null
-  const lines=hit.text.split(/\n{2,}/).flatMap(p=>Array.from(
-    new Intl.Segmenter('en',{granularity:'sentence'}).segment(p),s=>s.segment.trim()
-  )).filter(s=>s.length>=8&&/[.!。！]$/u.test(s)).slice(0,16)
-  if(!lines.length)return null
-  const distinct=[...new Set(lines)]
+  const segmenter=new Intl.Segmenter('en',{granularity:'sentence'})
+  const unique=new Set()
+  for(const paragraph of hit.text.split(/\n{2,}/)){
+    for(const {segment} of segmenter.segment(paragraph)){
+      const line=segment.trim()
+      if(line.length>=8&&/[.!。！]$/u.test(line))unique.add(line)
+      if(unique.size===16)break
+    }
+    if(unique.size===16)break
+  }
+  if(!unique.size)return null
+  const distinct=[...unique]
   const scores=await semantic(q,distinct,signal,onState)
   const best=Math.max(...scores)
   if(best<.22)throw Error('No close sentence found. Try another phrase.')

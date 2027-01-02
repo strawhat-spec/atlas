@@ -692,3 +692,12 @@ test('long in-memory searches yield to cancellation and recover',async()=>{
   const result=await search(null,[{id:'small',pages:['River station.']}],'river','',null,false,new AbortController().signal)
   assert.equal(result.hits[0].page,1)
 })
+
+test('quoted phrase beats scattered words and preserves source coordinates',async()=>{
+ const doc={id:'book',pages:[...Array(50).fill('River and station with blue paint.'),'The Blue  River station opened.']}
+ for(const q of ['"blue river station"','“blue river station”']){
+   const {hits}=await search(null,[doc],q,'',null,false,new AbortController().signal)
+   assert.equal(hits[0].page,51)
+   assert.equal(hits[0].text,doc.pages[50])
+ }
+})
